@@ -67,7 +67,7 @@ jobs:
         run: |
           read -ra secrets <<<"$SECRETS"
           optional=(--set valkey.enabled=true --set unbound.enabled=true --set rspamd.enabled=true
-                    --set tuwunel.enabled=true --set nextcloud.enabled=true)
+                    --set clamav.enabled=true --set tuwunel.enabled=true --set nextcloud.enabled=true)
           cases=(default example all)
           for version in $KUBE_VERSIONS; do
             for case in "${cases[@]}"; do
