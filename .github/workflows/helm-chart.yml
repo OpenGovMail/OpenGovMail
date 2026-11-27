@@ -67,7 +67,7 @@ jobs:
           CRD_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/b50f3fbc45169a14b6d2d3f767b32fd96ef4a3fa/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
         run: |
           read -ra secrets <<<"$SECRETS"
-          optional=(--set redis.enabled=true --set unbound.enabled=true --set rspamd.enabled=true
+          optional=(--set valkey.enabled=true --set unbound.enabled=true --set rspamd.enabled=true
                     --set tuwunel.enabled=true --set nextcloud.enabled=true)
           cases=(default example all)
           for version in $KUBE_VERSIONS; do
@@ -92,7 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           read -ra secrets <<<"$SECRETS"
-          enable=(--set unbound.enabled=true --set rspamd.enabled=true --set redis.enabled=true)
+          enable=(--set unbound.enabled=true --set rspamd.enabled=true --set valkey.enabled=true)
           out=$(helm template ci "$CHART" --set global.domain=example.com "${secrets[@]}" "${enable[@]}" \
             --show-only charts/unbound/templates/statefulset.yaml)
           for want in 'runAsNonRoot: true' 'runAsUser: 101' 'net.ipv4.ip_unprivileged_port_start' \
