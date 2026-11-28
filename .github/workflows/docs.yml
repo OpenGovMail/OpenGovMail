@@ -1,0 +1,100 @@
+name: Docs
+
+# Lints the Markdown (markdownlint), checks links (lychee) and warns about terms
+# that docs/style-guide.md replaces (Vale). The weekly run checks every link again,
+# so links that break after they were added still show up.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '**/*.md'
+      - '.markdownlint-cli2.yaml'
+      - 'lychee.toml'
+      - '.vale.ini'
+      - '.vale/**'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    paths:
+      - '**/*.md'
+      - '.markdownlint-cli2.yaml'
+      - 'lychee.toml'
+      - '.vale.ini'
+      - '.vale/**'
+      - '.github/workflows/docs.yml'
+  schedule:
+    - cron: '37 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  markdownlint:
+    name: markdownlint
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Rules and ignored files are in .markdownlint-cli2.yaml.
+      - name: Run markdownlint
+        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
+        with:
+          globs: '**/*.md'
+
+  links:
+    name: Check links
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # A pull request checks only the Markdown files it changes, so a link that broke
+      # elsewhere doesn't fail it. Pushes and the weekly run check every file.
+      - name: List changed Markdown files
+        id: changed
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          files=$(git diff --name-only --diff-filter=d "$BASE_SHA"...HEAD -- '*.md' ':!CHANGELOG.md' | tr '\n' ' ')
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+
+      # Keeps lychee's results between runs, so links checked in the last day aren't requested again.
+      - name: Restore lychee cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lycheecache
+          key: lychee-${{ github.sha }}
+          restore-keys: lychee-
+
+      # Settings and exclusions are in lychee.toml. The token raises GitHub's rate limit.
+      - name: Run lychee
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: --config lychee.toml ${{ steps.changed.outputs.files || './**/*.md' }}
+          fail: true
+
+  vale:
+    name: Vale
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Warnings only for now: it annotates the lines a pull request adds and never fails it.
+      - name: Run Vale
+        uses: errata-ai/vale-action@518a9136acc6e6668ce7c00d367051e0941e87ff # v3.0.0
+        with:
+          files: all
+          filter_mode: added
+          fail_on_error: false

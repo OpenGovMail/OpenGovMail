@@ -65,6 +65,16 @@ On Windows, Claude Code finds the skills through the `.claude/skills` symlink. T
 
 Documentation follows the [documentation style guide](docs/style-guide.md) and the templates it lists.
 
+CI checks pull requests that change Markdown: markdownlint for formatting, lychee for links and Vale for the style guide's preferred terms. Vale only warns. Run the same checks before you push:
+
+```bash
+npx markdownlint-cli2 "**/*.md"
+lychee --config lychee.toml './**/*.md'
+vale .
+```
+
+The settings are in `.markdownlint-cli2.yaml`, `lychee.toml` and `.vale.ini`.
+
 ## Contribution workflow
 
 ### Fork and clone
@@ -99,7 +109,7 @@ git switch -c 123-short-description
 
 Use [Conventional Commits](https://www.conventionalcommits.org/): a type, an optional scope, and a short summary.
 
-```
+```text
 feat(charts): add Nextcloud Talk with a coturn TURN server
 fix(charts): make OpenDKIM sign outgoing mail
 docs: document the Helm install

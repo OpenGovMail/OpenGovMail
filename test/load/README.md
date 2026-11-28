@@ -23,7 +23,7 @@ This directory contains the load testing suite for the OpenGovMail Mail Server u
 ### Step 1: Create Test Users
 
 > [!NOTE]
-> The code snippet in this section(Step 1) should be run in the server environment where your OpenGovMail Mail Server and Thunder IDP are running.
+> The code snippet in this section(Step 1) should be run in the server environment where your OpenGovMail Mail Server and ThunderID are running.
 
 Before running any load tests, you must create test users first:
 
@@ -33,7 +33,8 @@ cd ../../scripts/user
 ```
 
 This script will:
-- Create test users in Thunder IDP
+
+- Create test users in ThunderID
 - Create users in the shared database
 - Generate a credentials file at `scripts/user/test_users/test_users_credentials.csv`
 
@@ -53,7 +54,7 @@ source .venv/bin/activate  # On macOS/Linux
 .venv\Scripts\activate  # On Windows
 ```
 
-2. Install dependencies:
+1. Install dependencies:
 
 ```bash
 pip install -r requirements.txt
@@ -69,7 +70,7 @@ export MAIL_DOMAIN=your-domain.com
 
 Or create a `.env` file in the `test/load` directory:
 
-```
+```text
 MAIL_DOMAIN=your-domain.com
 ```
 
@@ -84,6 +85,7 @@ locust -f locustfile.py --host https://your-domain.com
 ```
 
 Then open your browser to `http://localhost:8089` and configure:
+
 - Number of users
 - Spawn rate (users per second)
 - Host URL
@@ -106,7 +108,7 @@ locust \
   --loglevel INFO
 ```
 
-#### Parameters Explained:
+#### Parameters Explained
 
 - `-f locustfile.py` - Locust file to use
 - `--headless` - Run without web UI
@@ -179,6 +181,7 @@ locust \
 ### HTML Report
 
 The HTML report (`report.html`) includes:
+
 - Request statistics (RPS, response times, failures)
 - Charts showing performance over time
 - Percentile response times (50th, 66th, 75th, 80th, 90th, 95th, 98th, 99th, 100th)
@@ -187,6 +190,7 @@ The HTML report (`report.html`) includes:
 ### CSV Results
 
 Three CSV files are generated:
+
 - `results_stats.csv` - Aggregated statistics per request type
 - `results_failures.csv` - Details of all failures
 - `results_stats_history.csv` - Time-series data of statistics
@@ -204,6 +208,7 @@ The `locust.log` file contains detailed logs of the test execution, useful for d
 ## 🆘 Support
 
 For issues or questions:
+
 1. Check the log files (`locust.log`)
 2. Review the test/load test results
 3. Consult the OpenGovMail Mail documentation

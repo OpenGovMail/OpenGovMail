@@ -36,7 +36,7 @@ Apps that use only WebDAV must have an app password.
 2. Create an app password.
 3. In the app, use the username and the password that Nextcloud shows, with this address:
 
-   ```
+   ```text
    https://cloud.yourdomain.com/remote.php/dav/files/<username>/
    ```
 

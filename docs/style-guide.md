@@ -14,6 +14,8 @@ The [Google developer documentation style guide](https://developers.google.com/s
 
 ## Glossary of preferred terms
 
+<!-- vale off -->
+
 | Use | Not |
 |---|---|
 | ThunderID | Thunder, Thunder ID, Asgardeo Thunder |
@@ -25,6 +27,8 @@ The [Google developer documentation style guide](https://developers.google.com/s
 | `12.34.56.78` | a real IP address |
 
 Define new terms in the [glossary](glossary.md).
+
+<!-- vale on -->
 
 ## Topic types and templates
 

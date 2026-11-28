@@ -1,0 +1,18 @@
+# The "Glossary of preferred terms" table in docs/style-guide.md.
+# Vale skips code spans and code blocks, so these only match running text.
+extends: substitution
+message: "Use '%s' instead of '%s' (see docs/style-guide.md)."
+level: warning
+ignorecase: false
+swap:
+  # Case-sensitive: these are names and abbreviations.
+  Asgardeo Thunder: ThunderID
+  Thunder ID: ThunderID
+  'Thunder(?! ?ID)': ThunderID
+  MUA: mail app
+  OU: organization unit
+  # Any case: these also appear in headings and table cells.
+  '(?i)organisation unit': organization unit
+  '(?i)mail user agent': mail app
+  '(?i)email client': mail app
+  '(?i)yourdomain\.com': example.com
