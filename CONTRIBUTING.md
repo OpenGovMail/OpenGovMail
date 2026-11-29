@@ -174,7 +174,12 @@ Releases follow [Semantic Versioning](https://semver.org/). The chart version an
 2. Sets `version` and `appVersion` in [charts/opengovmail/Chart.yaml](charts/opengovmail/Chart.yaml).
 3. Pins `image.tag` in the Postfix and OpenDKIM subcharts to the new version.
 
-After it merges, the maintainer tags the merge commit `v<version>` and pushes the tag, which builds and publishes the images, then publishes the GitHub release.
+After it merges, the maintainer tags the merge commit `v<version>` and pushes the tag, then publishes the GitHub release. The tag starts two workflows:
+
+- Build and Push Docker Images builds and publishes the images.
+- Publish Helm Chart packages the chart, with the ThunderID and Nextcloud charts in it, and pushes it to `oci://ghcr.io/opengovmail/charts/opengovmail`. It fails, and pushes nothing, if the chart `version` doesn't match the tag.
+
+The first time the chart is published, a maintainer sets the `charts/opengovmail` package on GitHub to public, so users can install it without signing in.
 
 A release with breaking changes says so in the changelog, with the steps users need to upgrade.
 
