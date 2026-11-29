@@ -121,7 +121,7 @@ Keep the message to a subject line and a line or two of body. Put the details in
 
 1. Open a draft pull request early, so maintainers can follow along and help.
 2. Fill in the pull request template, including how you tested the change.
-3. Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for any change users would notice.
+3. Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for any change users would notice. If your pull request changes `charts/` or `services/` without one, the Changelog workflow shows a warning. It doesn't fail. If users won't notice the change, a maintainer adds the `no-changelog` label, which turns the warning off. Pull requests from Dependabot, and pull requests with a `docs:`, `ci:` or `test:` title, aren't checked.
 4. Mark it ready for review when CI passes.
 
 A maintainer reviews it, may ask for changes, and merges it into `main`. If a pull request has waited a while without a response, ask in Slack.
