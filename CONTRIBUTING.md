@@ -117,6 +117,34 @@ docs: document the Helm install
 
 Keep the message to a subject line and a line or two of body. Put the details in the pull request.
 
+### Sign your commits
+
+`main` accepts only signed commits, so sign every commit in your pull request. GitHub marks an unsigned commit "Unverified". Sign your commits before you ask for a review. Commits you make in the GitHub web UI, such as an applied review suggestion, are signed already.
+
+Signing with your SSH key is the easiest way. You need Git 2.34 or later.
+
+1. Add your SSH public key to GitHub as a signing key. In **Settings > SSH and GPG keys**, click **New SSH key**, set **Key type** to **Signing Key** and paste the contents of your `.pub` file, such as `~/.ssh/id_ed25519.pub`. A key that is only an authentication key doesn't sign commits. You can add the same key a second time as a signing key.
+2. Tell Git to sign every commit with that key:
+
+   ```bash
+   git config --global gpg.format ssh
+   git config --global user.signingkey ~/.ssh/id_ed25519.pub
+   git config --global commit.gpgsign true
+   ```
+
+3. Check that `git config user.email` is an email that's verified in **Settings > Emails** on your GitHub account. GitHub verifies a signature only when the commit email belongs to the account that holds the key.
+
+To use a GPG key instead, follow [Telling Git about your signing key](https://docs.github.com/en/authentication/managing-commit-signature-verification/telling-git-about-your-signing-key).
+
+If you already pushed unsigned commits, sign them again and force-push. Replace `3` with the number of commits in your pull request:
+
+```bash
+git rebase --exec 'git commit --amend --no-edit --no-verify -S' HEAD~3
+git push --force-with-lease
+```
+
+To check, open the **Commits** tab of your pull request: each commit shows **Verified**. Locally, `git log --show-signature` prints `gpg.ssh.allowedSignersFile needs to be configured` and `No signature` for an SSH-signed commit unless you set up that file. The commit is still signed, and GitHub still verifies it.
+
 ### Pull requests
 
 1. Open a draft pull request early, so maintainers can follow along and help.
