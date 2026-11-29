@@ -35,7 +35,7 @@ By default, all these components are off. Read [Add the collaboration services](
 |---|---|---|
 | [Nextcloud](https://nextcloud.com/) | 34.0.4 (chart 9.3.0) | Calendars, files, webmail and Talk |
 | [Collabora Online (CODE)](https://www.collaboraonline.com/code/) | 25.04.9.4.1 | Document editor |
-| [coturn](https://github.com/coturn/coturn) | 4.18.0 | TURN server for Talk |
+| [coturn](https://github.com/coturn/coturn) | 4.19.2 | TURN server for Talk |
 | [Tuwunel](https://github.com/matrix-construct/tuwunel) | 2.0.0 | Matrix homeserver |
 | [LiveKit](https://livekit.io/) | 1.13.11 | Media server for Matrix calls |
 | [lk-jwt-service](https://github.com/element-hq/lk-jwt-service) | 0.10.0 | Gives signed-in Matrix users a LiveKit token |

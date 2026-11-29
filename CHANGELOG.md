@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `helm test` for OpenDKIM connects to the `opendkim` Service. It used the release-prefixed name, which no Service has, so the test always failed ([#453](https://github.com/OpenGovMail/OpenGovMail/pull/453)).
 
+### Security
+
+- The Talk TURN server uses coturn 4.19.2, up from 4.18.0. coturn 4.19.0 and 4.19.1 fix several security problems in STUN and TURN message handling. The Nextcloud and Tuwunel OIDC register jobs run on `python:3.15-alpine`, up from `python:3.12-alpine` ([#457](https://github.com/OpenGovMail/OpenGovMail/pull/457)).
+
 ## [0.6.1] - 2026-11-17
 
 ### Added
