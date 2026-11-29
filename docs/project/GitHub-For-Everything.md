@@ -6,7 +6,7 @@ By doing this, we reduce our reliance on a fragmented set of third-party tools a
 
 This approach brings several advantages:
 
-- Single source of truth: Everything lives in one place—code, tasks, discussions, and documentation—making it easier to onboard new team members and track progress.  
+- Single source of truth: Everything lives in one place (code, tasks, discussions and documentation), which makes it easier to onboard new team members and track progress.  
 - Tighter feedback loops: Developers can stay in flow, reviewing code, updating docs, and closing issues without leaving GitHub.  
 - Automation-first mindset: GitHub Actions allows us to automate testing, deployments, and even project workflows.  
 - Lower operational complexity: Fewer SaaS contracts, fewer logins, fewer integration headaches.  
