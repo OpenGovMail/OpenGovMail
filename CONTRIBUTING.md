@@ -120,9 +120,11 @@ Keep the message to a subject line and a line or two of body. Put the details in
 ### Pull requests
 
 1. Open a draft pull request early, so maintainers can follow along and help.
-2. Fill in the pull request template, including how you tested the change.
+2. Give it a Conventional Commit title, and fill in the pull request template, including how you tested the change. Link the issue in the description with `Closes #<number>`, `Fixes #<number>` or `Part of #<number>`.
 3. Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for any change users would notice.
 4. Mark it ready for review when CI passes.
+
+The Pull Request workflow checks the title and the linked issue, and its failure message says what to fix. The types it allows are `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` and `revert`. A scope is optional. The scopes it allows are listed in [.github/workflows/pull-request.yml](.github/workflows/pull-request.yml). The check runs the workflow from `main`, so a scope that you add to the list works after that change merges. Dependabot and `chore(release)` pull requests don't need an issue.
 
 A maintainer reviews it, may ask for changes, and merges it into `main`. If a pull request has waited a while without a response, ask in Slack.
 
