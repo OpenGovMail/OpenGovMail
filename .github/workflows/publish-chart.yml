@@ -1,11 +1,10 @@
 name: Publish Helm Chart
 
-# A release tag (v0.7.0) packages the chart, with the ThunderID and Nextcloud
-# charts inside it, and pushes it to oci://ghcr.io/opengovmail/charts/opengovmail.
+# The Release workflow calls this one for a release tag (v0.7.0). It packages
+# the chart, with the ThunderID and Nextcloud charts inside it, and pushes it to
+# oci://ghcr.io/opengovmail/charts/opengovmail.
 on:
-  push:
-    tags:
-      - 'v[0-9]*'
+  workflow_call:
 
 permissions:
   contents: read
