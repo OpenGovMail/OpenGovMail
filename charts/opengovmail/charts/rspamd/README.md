@@ -5,6 +5,7 @@ Rspamd spam/malware filtering engine with antivirus (ClamAV), Bayes classifier, 
 ## Dependencies
 
 This chart requires:
+
 - Redis: for learning/caching backend
 - Unbound: for DNS queries
 - ClamAV: for virus scanning (optional but recommended)
@@ -94,6 +95,7 @@ kubectl exec -n mail -it <postfix-pod> -- nc -zv opengovmail-rspamd 11332
 ## Init Checks
 
 If `dependencies.strictInitChecks=true`, rspamd will not start until:
+
 - Redis is reachable on configured host:port
 - Unbound DNS is responding on configured host:port
 

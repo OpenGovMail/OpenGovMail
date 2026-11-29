@@ -14,6 +14,7 @@ A Go service that sends ClamAV signature heartbeat data to the Super Platform.
 ### 1. Configure
 
 Edit `.env` file:
+
 ```bash
 EXTERNAL_API_URL=https://your-super-platform.com/v1/opengovmail/events
 API_KEY=your-secret-api-key-here
@@ -37,7 +38,8 @@ docker logs -f opengovmail-metadata
 ```
 
 You should see:
-```
+
+```text
 Instance ID: 192.168.1.100
 Sending heartbeat: {"timestamp":"2026-03-05T10:30:00Z","instance_id":"192.168.1.100"...}
 Successfully pushed heartbeat to Super Platform (status: 200)
@@ -57,6 +59,7 @@ The service sends this JSON every 60 seconds:
 ```
 
 **Fields:**
+
 - `timestamp` - Current time (UTC)
 - `instance_id` - Server IP address (auto-detected)
 - `signature_version` - ClamAV database version
@@ -86,6 +89,7 @@ curl http://localhost:8888/health
 ```
 
 Response:
+
 ```json
 {
   "status": "healthy",
@@ -111,11 +115,13 @@ curl -X POST http://localhost:8888/api/results \
 ## Build & Run
 
 ### Using Docker
+
 ```bash
 docker build -t opengovmail-metadata-service .
 ```
 
 ### Using Makefile
+
 ```bash
 make build    # Build binary
 make run      # Run locally
@@ -123,6 +129,7 @@ make clean    # Clean up
 ```
 
 ### Manual Build
+
 ```bash
 go build -o metadata-service main.go
 ./metadata-service
@@ -131,25 +138,23 @@ go build -o metadata-service main.go
 ## Troubleshooting
 
 **No heartbeats being sent?**
+
 1. Check `EXTERNAL_API_URL` is set correctly
 2. Verify `ENABLE_PUSH_SERVICE=true`
 3. Check logs: `docker logs opengovmail-metadata`
 
 **Instance ID showing "unknown"?**
+
 - Network connectivity issue
 - Check logs for "Warning: could not determine server IP"
 
 **ClamAV signature version is 0?**
+
 1. Verify `/var/lib/clamav/daily.cvd` exists
 2. Check ClamAV container is running
 3. Wait for ClamAV to download signatures
 
 **Authentication errors?**
+
 - Verify `API_KEY` matches between client and server
 - Include `X-API-Key` header in requests
-
-## More Information
-
-- [API Authentication Guide](./API_AUTHENTICATION.md)
-- [Super Platform Integration](./SUPER_PLATFORM_INTEGRATION.md)
-- [Instance ID Changes](./INSTANCE_ID_CHANGE.md)

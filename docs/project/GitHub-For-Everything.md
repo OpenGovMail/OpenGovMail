@@ -6,11 +6,11 @@ By doing this, we reduce our reliance on a fragmented set of third-party tools a
 
 This approach brings several advantages:
 
-* Single source of truth: Everything lives in one place—code, tasks, discussions, and documentation—making it easier to onboard new team members and track progress.  
-* Tighter feedback loops: Developers can stay in flow, reviewing code, updating docs, and closing issues without leaving GitHub.  
-* Automation-first mindset: GitHub Actions allows us to automate testing, deployments, and even project workflows.  
-* Lower operational complexity: Fewer SaaS contracts, fewer logins, fewer integration headaches.  
-* Security and auditability: Centralizing work in GitHub gives us a clear, versioned trail of decisions, changes, and access.
+- Single source of truth: Everything lives in one place (code, tasks, discussions and documentation), which makes it easier to onboard new team members and track progress.  
+- Tighter feedback loops: Developers can stay in flow, reviewing code, updating docs, and closing issues without leaving GitHub.  
+- Automation-first mindset: GitHub Actions allows us to automate testing, deployments, and even project workflows.  
+- Lower operational complexity: Fewer SaaS contracts, fewer logins, fewer integration headaches.  
+- Security and auditability: Centralizing work in GitHub gives us a clear, versioned trail of decisions, changes, and access.
 
 |  | Use Case | GitHub Features | Alternatives Avoided | Notes |
 | :---- | :---- | :---- | :---- | :---- |
@@ -29,12 +29,12 @@ This approach brings several advantages:
 | **13** | **Blog / Public Content** | GitHub Pages \+ Jekyll/Hugo \+ Actions | Medium, Ghost, Substack | Static blog hosted directly from a repo, auto-published on push. |
 | **14** | **Customer Support Knowledge Base (Early Stage)** | GitHub Pages \+ Markdown Docs | Zendesk, Intercom, Freshdesk | A public \`docs/\` repo published as support FAQ. |
 
-# Caveats: When GitHub won’t be Enough
+## Caveats: When GitHub won’t be Enough
 
 While GitHub can cover most of our early-stage needs, it has limitations. As we scale, some gaps will emerge where dedicated tools are more practical or necessary.
 
-* **Internal communication**: We need some form of real-time chat. We will likely use Google Chat with our @opensource.lk email accounts.
-* **Non-technical teams**: Marketing, sales, and ops may find GitHub too developer-centric. We will need alternatives when we reach that stage.  
-* **Customer support**: Ditto. .  
-* **Analytics & metrics**: GitHub lacks product analytics and business intelligence-type tools. We will need to rely on some third-party product, ideally coupled to the cloud provider we use (e.g. AWS).
-* What else?
+- **Internal communication**: We need some form of real-time chat. We will likely use Google Chat with our @opensource.lk email accounts.
+- **Non-technical teams**: Marketing, sales, and ops may find GitHub too developer-centric. We will need alternatives when we reach that stage.  
+- **Customer support**: Ditto. .  
+- **Analytics & metrics**: GitHub lacks product analytics and business intelligence-type tools. We will need to rely on some third-party product, ideally coupled to the cloud provider we use (e.g. AWS).
+- What else?

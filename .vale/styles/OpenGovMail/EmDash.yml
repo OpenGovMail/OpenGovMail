@@ -1,0 +1,7 @@
+# docs/style-guide.md: "don't use em dashes".
+extends: existence
+message: "Don't use em dashes. Use a comma, a colon, parentheses or a new sentence."
+level: warning
+nonword: true
+tokens:
+  - '—'

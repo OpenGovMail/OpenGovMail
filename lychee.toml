@@ -1,0 +1,26 @@
+# Link check settings, used by .github/workflows/docs.yml and by `lychee` run locally.
+
+# Remember results for a day, so unchanged links aren't requested on every run.
+cache = true
+max_cache_age = "1d"
+
+no_progress = true
+max_retries = 3
+timeout = 20
+
+# 429 means the site is rate limiting us, not that the link is broken.
+accept = ["200..=299", "429"]
+
+# Placeholder domains and addresses from docs/style-guide.md.
+exclude = [
+  '^https?://([a-z0-9-]+\.)*example\.(com|org|net)',
+  '12\.34\.56\.78',
+  # Slack returns 403 to link checkers; the invite works in a browser.
+  '^https://join\.slack\.com/',
+]
+
+# localhost, 127.0.0.1, 10.x, 192.168.x and link-local addresses only work on someone's own machine or network.
+exclude_all_private = true
+
+# Built from release notes; its links point to old pull requests and are never edited.
+exclude_path = ['CHANGELOG\.md', 'node_modules']

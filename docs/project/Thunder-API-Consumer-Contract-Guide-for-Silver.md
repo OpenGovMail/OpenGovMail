@@ -1,8 +1,8 @@
-# Thunder API Consumer Contract Guide for OpenGovMail
+# ThunderID API Consumer Contract Guide for OpenGovMail
 
 ## Overview
 
-This document describes the Thunder APIs OpenGovMail depends on through its provisioning and bootstrap scripts.
+This document describes the ThunderID APIs OpenGovMail depends on through its provisioning and bootstrap scripts.
 It is a consumer contract, not a full provider API documentation set.
 
 Use this together with the OpenAPI consumer spec to:
@@ -21,7 +21,7 @@ In scope:
 
 Out of scope:
 
-- Thunder endpoints not called by these scripts.
+- ThunderID endpoints not called by these scripts.
 - Response fields OpenGovMail does not read.
 - Internal helper implementation details not visible in these script files.
 
@@ -55,8 +55,8 @@ Out of scope:
 
 | # | Method | Endpoint | Used for |
 |---|---|---|---|
-| 1 | POST | /organization-units | Create default OU |
-| 2 | GET | /organization-units/tree/default | Resolve existing default OU ID on conflict |
+| 1 | POST | /organization-units | Create default organization unit |
+| 2 | GET | /organization-units/tree/default | Resolve existing default organization unit ID on conflict |
 | 3 | POST | /user-schemas | Create default Person schema |
 | 4 | POST | /users | Create admin user |
 | 5 | GET | /users | Resolve existing admin user ID on conflict |
@@ -95,18 +95,18 @@ Response fields read by OpenGovMail:
 
 | Field | Required | Notes |
 |---|---|---|
-| id | Yes on 200/201 | Stored as default OU ID for downstream requests |
+| id | Yes on 200/201 | Stored as default organization unit ID for downstream requests |
 
 Expected statuses:
 
 - 200 or 201: created/accepted
-- 409: already exists, triggers OU tree lookup fallback
+- 409: already exists, triggers organization unit tree lookup fallback
 
-### 2) Resolve Existing Default OU
+### 2) Resolve Existing Default organization unit
 
 Method: GET  
 Path: /organization-units/tree/default  
-Used by: fallback when OU create returns conflict
+Used by: fallback when organization unit create returns conflict
 
 Response fields read by OpenGovMail:
 
@@ -116,7 +116,7 @@ Response fields read by OpenGovMail:
 
 Expected status:
 
-- 200: existing default OU found
+- 200: existing default organization unit found
 
 ### 3) Create Default User Schema
 
@@ -129,7 +129,7 @@ Request fields sent by OpenGovMail:
 | Field | Required | Notes |
 |---|---|---|
 | name | Yes | OpenGovMail sends `Person` |
-| ouId | Yes | Default OU ID |
+| ouId | Yes | Default organization unit ID |
 | schema.username | Yes | type string, required true, unique true |
 | schema.email | Yes | type string, required true, unique true, regex validation |
 | schema.password | Yes | type string, required true, credential true |
@@ -151,7 +151,7 @@ Request fields sent by OpenGovMail:
 | Field | Required | Notes |
 |---|---|---|
 | type | Yes | OpenGovMail sends `Person` |
-| organizationUnit | Yes | Default OU ID |
+| organizationUnit | Yes | Default organization unit ID |
 | attributes.username | Yes | Admin username from env/default |
 | attributes.password | Yes | Admin password from env/default |
 | attributes.email | Yes | Admin email |
@@ -196,7 +196,7 @@ Request fields sent by OpenGovMail:
 |---|---|---|
 | name | Yes | OpenGovMail sends `System` |
 | identifier | Yes | OpenGovMail sends `system` |
-| ouId | Yes | Default OU ID |
+| ouId | Yes | Default organization unit ID |
 
 Response fields read by OpenGovMail:
 
@@ -302,7 +302,7 @@ Request fields sent by OpenGovMail:
 | Field | Required | Notes |
 |---|---|---|
 | name | Yes | OpenGovMail sends `Administrator` |
-| ouId | Yes | Default OU ID |
+| ouId | Yes | Default organization unit ID |
 | permissions[].resourceServerId | Yes | System resource server ID |
 | permissions[].permissions[] | Yes | OpenGovMail sends `system` |
 | assignments[].id | Yes | Admin user ID |
@@ -446,7 +446,7 @@ Expected status:
 
 - Authorization scheme for protected management endpoints: Bearer token (provided by shared helper).
 - Content-Type for JSON POST requests: application/json.
-- OpenGovMail scripts call Thunder over HTTPS-compatible base URL settings.
+- OpenGovMail scripts call ThunderID over HTTPS-compatible base URL settings.
 
 ## Breaking Change Policy
 
@@ -468,7 +468,7 @@ Non-breaking examples:
 
 ## Change Notification Process
 
-Before a breaking change, Thunder should share:
+Before a breaking change, ThunderID should share:
 
 - change summary,
 - updated OpenAPI consumer contract,
@@ -489,7 +489,7 @@ OpenGovMail uses this guide and the OpenAPI consumer spec to:
 ## Ownership
 
 - Consumer: OpenGovMail team
-- Provider: Thunder team
+- Provider: ThunderID team
 - Source of truth: docs folder and consumer OpenAPI spec in OpenGovMail repository
 
 ## Versioning
