@@ -13,6 +13,7 @@ Run the credential generator script:
 ```
 
 This will:
+
 - Generate secure random credentials
 - Create both `.env` and `s3-config.json` files
 - Display credentials for you to store securely

@@ -1,0 +1,24 @@
+# Checks the Markdown formatting. docs/style-guide.md covers the wording.
+config:
+  default: true
+  # One paragraph per line, so long lines are expected.
+  MD013: false
+  # Tables are written compactly, with |---| separators.
+  MD060: false
+  # Unordered lists use dashes.
+  MD004:
+    style: dash
+  # The same heading may appear under different parents, such as "Steps".
+  MD024:
+    siblings_only: true
+  # HTML that GitHub renders and the docs use.
+  MD033:
+    allowed_elements: [br, table, tr, td, th, details, summary, img, a, p, picture, source, sup, kbd]
+
+ignores:
+  # Built from release notes and pull request titles.
+  - CHANGELOG.md
+  # Only imports AGENTS.md for Claude Code.
+  - CLAUDE.md
+  - .github/pull_request_template.md
+  - "**/node_modules/**"

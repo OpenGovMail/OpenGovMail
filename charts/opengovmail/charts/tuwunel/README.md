@@ -27,7 +27,7 @@ The registration Job (`<release>-tuwunel-oidc-register`) creates an application 
 
 Standalone, without the umbrella, create the ThunderID application yourself and a Secret named by `oidc.existingSecret` with the key `clientSecret`. Register this redirect URI:
 
-```
+```text
 https://matrix.<domain>/_matrix/client/unstable/login/sso/callback/TUWUNEL
 ```
 
@@ -50,7 +50,7 @@ ThunderID v1.0.2 does not limit sign-in by user type, so any ThunderID user can 
 
 If `<domain>` is hosted elsewhere, for example a website, set `wellKnown.enabled=false`. Then serve these two files from that host instead:
 
-```
+```text
 https://<domain>/.well-known/matrix/client  {"m.homeserver":{"base_url":"https://matrix.<domain>/"}}
 https://<domain>/.well-known/matrix/server  {"m.server":"matrix.<domain>:443"}
 ```
@@ -142,7 +142,7 @@ To sign in, open [app.element.io](https://app.element.io), choose to sign in, an
 
 The Matrix database is backed up with Tuwunel's online backup, to the `backups` volume. Backups run on request. As the server admin, send this in the `#admins:<domain>` room:
 
-```
+```text
 !admin server backup-database
 !admin server list-backups
 !admin server verify-backup

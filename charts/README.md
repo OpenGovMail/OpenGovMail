@@ -34,7 +34,7 @@ The setup job applies ThunderID's own defaults (the `default` organization unit,
 - Raven System: the machine-to-machine application Raven signs in as.
 - Raven System Role: gives that application the `system` permission it needs to read organization units, users and groups.
 
-The umbrella renders these into the `thunder-bootstrap` ConfigMap. The setup job runs on install only, so changing the bootstrap data, or moving from the old asgardeo Thunder chart, means installing into a fresh namespace. The render fails if the namespace still runs the old Thunder chart.
+The umbrella renders these into the `thunder-bootstrap` ConfigMap. The setup job runs on install only, so changing the bootstrap data, or moving from the old asgardeo ThunderID chart, means installing into a fresh namespace. The render fails if the namespace still runs the old ThunderID chart.
 
 Mail clients sign in with a password. OAuth sign-in for mail clients isn't set up yet.
 
@@ -48,7 +48,7 @@ Mail clients sign in with a password. OAuth sign-in for mail clients isn't set u
 
 ### Permissions
 
-The chart reads the cluster while rendering: it gets the `opengovmail-thunder-admin` and `opengovmail-raven-idp` Secrets and lists Deployments in the release namespace, to refuse an in-place upgrade from the old Thunder chart. The identity running Helm needs `get` on Secrets and `list` on Deployments there. The built-in `admin` and `edit` roles include both.
+The chart reads the cluster while rendering: it gets the `opengovmail-thunder-admin` and `opengovmail-raven-idp` Secrets and lists Deployments in the release namespace, to refuse an in-place upgrade from the old ThunderID chart. The identity running Helm needs `get` on Secrets and `list` on Deployments there. The built-in `admin` and `edit` roles include both.
 
 ### Networking
 

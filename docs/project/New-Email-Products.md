@@ -8,7 +8,7 @@ Differentiator: Speed + UI
 
 Moat: Cult-like productivity UX and performance optimizations.
 
-Superhuman positions itself as the fastest email client ever built. It uses keyboard shortcuts, AI-assisted triage, and a minimalist UI to let power users fly through email. It’s optimized for Gmail, with features like undo send, follow-up reminders, and read receipts. It charges a premium (\$30/month), banking on user willingness to pay for speed and polish.
+Superhuman positions itself as the fastest mail app ever built. It uses keyboard shortcuts, AI-assisted triage, and a minimalist UI to let power users fly through email. It’s optimized for Gmail, with features like undo send, follow-up reminders, and read receipts. It charges a premium (\$30/month), banking on user willingness to pay for speed and polish.
 
 ## 2. Hey
 

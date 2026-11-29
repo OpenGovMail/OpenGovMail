@@ -15,7 +15,8 @@ Raven has its own [security policy](https://github.com/OpenGovMail/raven/blob/ma
 
 ## Reporting a Problem
 
-Please don't open a public issue for a security problem. Email **security@opensource.lk** with:
+Please don't open a public issue for a security problem. Email **<security@opensource.lk>** with:
+
 - A description of what you found
 - Steps to reproduce it
 - The impact, and any fix you can suggest

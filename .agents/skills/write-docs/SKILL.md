@@ -49,13 +49,12 @@ description: Write or edit OpenGovMail documentation (README.md, CONTRIBUTING.md
    - Make link text say where the link goes, never "click here".
    - Use relative links between files in the repository.
 
-6. **Check the links.** Every relative link must point to a file that exists. A quick check from the repository root, for the page you changed:
+6. **Check the formatting and links.** From the repository root, for the page you changed:
 
    ```bash
-   page=docs/<path>.md
-   grep -oE '\]\([^)#]+' "$page" | sed 's/](//' | grep -vE '^(https?|mailto):' | while read -r link; do
-     [ -e "$(dirname "$page")/$link" ] || echo "broken: $link"
-   done
+   npx markdownlint-cli2 docs/<path>.md
+   lychee --config lychee.toml docs/<path>.md
+   vale docs/<path>.md
    ```
 
 7. **Update the docs with the change they describe,** in the same pull request. If you change the style guide itself, add a row to its decision log.

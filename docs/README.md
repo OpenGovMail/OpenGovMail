@@ -50,4 +50,4 @@ Background documents from the project's planning, kept for reference. They aren'
 - [Milestones](project/Milestones-M1.md)
 - [New email products](project/New-Email-Products.md)
 - [GitHub for everything](project/GitHub-For-Everything.md)
-- [Thunder API consumer contract](project/Thunder-API-Consumer-Contract-Guide-for-Silver.md)
+- [ThunderID API consumer contract](project/Thunder-API-Consumer-Contract-Guide-for-Silver.md)
