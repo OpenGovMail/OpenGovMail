@@ -76,5 +76,4 @@ Give these values with `--set` or `--set-string`. Or put them in a values file t
 |---|---|---|
 | `global.thunderAdmin.password` | Password for the ThunderID `admin` user. Empty generates one on the first install and keeps it. Set it explicitly when rendering with `helm template`. | Install and upgrade |
 | `global.ravenIdp.clientSecret` | The secret that Raven uses to sign in to ThunderID. If you give a different value in an upgrade, the upgrade stops. | First install only |
-| `global.ravenIdp.directAuthSecret` | The secret that protects the password check of ThunderID. This is the copy for Raven. | First install only |
-| `thunderid.configuration.server.security.directAuthSecret` | The same secret. This is the copy for ThunderID. It must be the same as the copy for Raven. | Install and upgrade |
+| `global.ravenIdp.directAuthSecret` | The secret that protects the password check of ThunderID. Raven and ThunderID both read it from the Raven Secret. | First install only |

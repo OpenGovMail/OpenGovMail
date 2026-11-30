@@ -28,7 +28,7 @@ The chart lives in `charts/opengovmail/`. Local subcharts are in `charts/opengov
    ```bash
    CHART=charts/opengovmail
    # An array, so the flags split the same way in bash and zsh.
-   SECRETS=(--set global.ravenIdp.clientSecret=ci --set global.ravenIdp.directAuthSecret=ci --set thunderid.configuration.server.security.directAuthSecret=ci)
+   SECRETS=(--set global.ravenIdp.clientSecret=ci --set global.ravenIdp.directAuthSecret=ci)
 
    helm repo add nextcloud https://nextcloud.github.io/helm/ 2>/dev/null || true
    helm dependency build "$CHART"

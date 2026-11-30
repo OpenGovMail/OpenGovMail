@@ -4,8 +4,7 @@
 # Secrets are NOT here. Pass them with --set:
 #   --set-string global.thunderAdmin.password=...
 #   --set global.ravenIdp.clientSecret=$(openssl rand -hex 32)      # first install only
-#   --set global.ravenIdp.directAuthSecret=$SECRET
-#   --set thunderid.configuration.server.security.directAuthSecret=$SECRET
+#   --set global.ravenIdp.directAuthSecret=$(openssl rand -hex 32)  # first install only
 
 global:
   domain: example.com

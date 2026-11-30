@@ -14,27 +14,19 @@ This procedure changes an OpenGovMail installation to a new chart version. Use t
 ## Upgrade
 
 1. Find the new version on the [releases page](https://github.com/OpenGovMail/OpenGovMail/releases), for example `0.7.0`. In the commands below, replace `<version>` with this number. Do not include the `v`. To apply only a change in your values file, use the version that you have now. `helm list -n opengovmail` shows it.
-2. Get the ThunderID copy of the direct auth secret from the cluster:
-
-   ```bash
-   DIRECT_AUTH_SECRET=$(kubectl get secret opengovmail-raven-idp -n opengovmail \
-     -o jsonpath='{.data.directAuthSecret}' | base64 -d)
-   ```
-
-3. Do the upgrade:
+2. Do the upgrade:
 
    ```bash
    helm upgrade opengovmail oci://ghcr.io/opengovmail/charts/opengovmail \
      --version <version> \
      -f ~/my-values.yaml \
      --set-string global.thunderAdmin.password='<your-admin-password>' \
-     --set thunderid.configuration.server.security.directAuthSecret=$DIRECT_AUTH_SECRET \
      --namespace opengovmail
    ```
 
-   Do not give `global.ravenIdp.clientSecret` or `global.ravenIdp.directAuthSecret`. The Raven Secret keeps the values that are in the cluster. If you give a different client secret, the upgrade stops.
+   Do not give `global.ravenIdp.clientSecret` or `global.ravenIdp.directAuthSecret`. The Raven Secret keeps the values that are in the cluster, and ThunderID reads the direct auth secret from it. If you give a different client secret, the upgrade stops.
 
-4. Make sure that the pods show `Running` or `Completed`:
+3. Make sure that the pods show `Running` or `Completed`:
 
    ```bash
    kubectl get pods -n opengovmail

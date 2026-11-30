@@ -143,14 +143,12 @@ helm install cert-manager oci://quay.io/jetstack/charts/cert-manager \
 2. Run these commands. Replace `<your-admin-password>` with the password:
 
    ```bash
-   DIRECT_AUTH_SECRET=$(openssl rand -hex 32)
    helm install opengovmail oci://ghcr.io/opengovmail/charts/opengovmail \
      --version <version> \
      -f ~/my-values.yaml \
      --set-string global.thunderAdmin.password='<your-admin-password>' \
      --set global.ravenIdp.clientSecret=$(openssl rand -hex 32) \
-     --set global.ravenIdp.directAuthSecret=$DIRECT_AUTH_SECRET \
-     --set thunderid.configuration.server.security.directAuthSecret=$DIRECT_AUTH_SECRET \
+     --set global.ravenIdp.directAuthSecret=$(openssl rand -hex 32) \
      --namespace opengovmail \
      --create-namespace
    ```

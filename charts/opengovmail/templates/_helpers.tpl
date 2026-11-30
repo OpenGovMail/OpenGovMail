@@ -114,7 +114,7 @@ only one of the two consumers would see.
 {{- if index $data "directAuthSecret" -}}
 {{- index $data "directAuthSecret" | b64dec -}}
 {{- else -}}
-{{- fail "global.ravenIdp.directAuthSecret is required on a first install: it gates ThunderID's password-check endpoint, and without it every mail login fails with 401. It must be passed twice, because Helm cannot template the vendored subchart's values:\n  --set global.ravenIdp.directAuthSecret=$SECRET \\\n  --set thunderid.configuration.server.security.directAuthSecret=$SECRET" -}}
+{{- fail "global.ravenIdp.directAuthSecret is required on a first install: it gates ThunderID's password-check endpoint, and without it every mail login fails with 401. Raven and ThunderID both read it from raven's Secret. Generate one and pass it:\n  --set global.ravenIdp.directAuthSecret=$(openssl rand -hex 32)" -}}
 {{- end -}}
 {{- end -}}
 {{- end }}

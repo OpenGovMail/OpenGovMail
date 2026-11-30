@@ -79,7 +79,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
           TRIVY_HELM_SET: >-
-            global.domain=example.com,global.ravenIdp.clientSecret=ci,global.ravenIdp.directAuthSecret=ci,thunderid.configuration.server.security.directAuthSecret=ci
+            global.domain=example.com,global.ravenIdp.clientSecret=ci,global.ravenIdp.directAuthSecret=ci
         with:
           scan-type: 'config'
           severity: 'CRITICAL,HIGH'
