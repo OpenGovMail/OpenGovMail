@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Docker Compose setup: the Compose files, the config generators in `services/config-scripts/`, `conf/opengovmail.yaml` and the scripts in `scripts/`. Install with the Helm chart ([#455](https://github.com/OpenGovMail/OpenGovMail/issues/455)).
 - The `opengovmail-certbot` image. The chart gets certificates from cert-manager ([#455](https://github.com/OpenGovMail/OpenGovMail/issues/455)).
 
+### Changed
+
+- Postfix still starts as root, because Postfix can't run any other way, but root in its container keeps only the capabilities Postfix needs (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID`, `SETGID`, `SYS_CHROOT` and `NET_BIND_SERVICE`), and privilege escalation is off ([#485](https://github.com/OpenGovMail/OpenGovMail/issues/485)).
+
 ### Fixed
 
 - `helm test` for OpenDKIM connects to the `opendkim` Service. It used the release-prefixed name, which no Service has, so the test always failed ([#453](https://github.com/OpenGovMail/OpenGovMail/pull/453)).

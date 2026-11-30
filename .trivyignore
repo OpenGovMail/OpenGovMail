@@ -6,3 +6,10 @@
 #
 #   # Not reachable: only the CLI uses the affected function. See #123.
 #   CVE-2026-12345 exp:2027-03-01
+
+# The smtp image has no USER, so Postfix starts as root. Postfix can't run any
+# other way: its master and postfix commands exit with "reserved for the superuser"
+# unless they start as root, and they then run their daemons as the postfix user,
+# mostly in a chroot. The chart drops every capability Postfix doesn't need
+# instead. See #485.
+DS-0002 exp:2027-06-01
