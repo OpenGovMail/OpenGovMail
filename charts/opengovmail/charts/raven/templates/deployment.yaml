@@ -125,10 +125,24 @@ spec:
               mountPath: {{ .Values.tls.mountPath }}
               readOnly: true
             {{- end }}
+            # The root filesystem is read-only. Raven creates its LMTP and SASL
+            # Unix sockets in these two folders.
+            - name: run
+              mountPath: /var/run/raven
+            - name: sasl-socket
+              mountPath: /var/spool/postfix/private
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "raven.fullname" . }}-data
+        - name: run
+          emptyDir: {}
+        - name: sasl-socket
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
         - name: config
           secret:
             secretName: {{ include "raven.configSecretName" . }}

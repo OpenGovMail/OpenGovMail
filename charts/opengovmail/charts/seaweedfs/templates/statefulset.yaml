@@ -80,6 +80,10 @@ spec:
               mountPath: /etc/seaweedfs/s3.json
               subPath: s3-config.json
               readOnly: true
+            # The root filesystem is read-only. SeaweedFS puts its gRPC sockets and
+            # its logs in /tmp.
+            - name: tmp
+              mountPath: /tmp
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -93,6 +97,8 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       volumes:
+        - name: tmp
+          emptyDir: {}
         - name: s3-config
           secret:
             secretName: {{ include "seaweedfs.secretName" . }}

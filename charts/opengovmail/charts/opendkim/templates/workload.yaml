@@ -100,6 +100,11 @@ spec:
               readOnly: true
             - name: keys
               mountPath: /etc/dkimkeys
+            # The root filesystem is read-only. OpenDKIM writes its PID file here.
+            - name: run
+              mountPath: /var/run/opendkim
+            - name: tmp
+              mountPath: /tmp
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       volumes:
@@ -112,6 +117,10 @@ spec:
         - name: tables
           configMap:
             name: {{ include "opendkim.fullname" . }}-tables
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
         {{- if and .Values.persistence.enabled .Values.persistence.existingClaim }}
         - name: keys
           persistentVolumeClaim:

@@ -8,6 +8,8 @@ exposed publicly.
 
 - **StatefulSet** running combined `weed server -s3` (master + volume + filer +
   S3 gateway in one process), with a PVC for `/data` via `volumeClaimTemplates`.
+  The root filesystem is read-only; SeaweedFS's gRPC sockets and logs go to an
+  `emptyDir` at `/tmp`.
 - **Service** named `seaweedfs-s3` (stable, from `global.serviceNames.s3`) -
   port `8333` (S3) and `9333` (master, for `weed shell`). Raven reads/writes
   attachments at `http://seaweedfs-s3:8333`.
