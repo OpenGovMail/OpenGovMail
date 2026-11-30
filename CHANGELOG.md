@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `PRIVACY.md`, a privacy and data protection statement, and an acceptable-use section in `SECURITY.md` ([#460](https://github.com/OpenGovMail/OpenGovMail/issues/460)).
+
 ### Removed
 
 - The Docker Compose setup: the Compose files, the config generators in `services/config-scripts/`, `conf/opengovmail.yaml` and the scripts in `scripts/`. Install with the Helm chart ([#455](https://github.com/OpenGovMail/OpenGovMail/issues/455)).

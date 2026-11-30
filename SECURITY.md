@@ -31,6 +31,15 @@ Problems that are safe to discuss in public, such as a confusing setting or a ga
 
 OpenGovMail is software that organizations install on their own servers. The organization running a deployment controls its accounts and data and is responsible for the content on it. The OpenGovMail maintainers have no accounts on deployments and can't read their data.
 
-- To report a problem with how one deployment is set up or run, contact the organization that runs it. If the cause is in OpenGovMail itself, also tell us.
+To report a problem with how one deployment is set up or run, contact the organization that runs it. If the cause is in OpenGovMail itself, also tell us.
+
+How OpenGovMail handles personal data is described in [PRIVACY.md](PRIVACY.md).
+
+## Illegal and Inappropriate Content
+
+Content that is illegal or inappropriate includes child sexual abuse material, content that incites violence or hatred, harassment, fraud and phishing, malware, and deliberately misleading information.
+
+Each organization running OpenGovMail should set an acceptable-use policy for its users that covers this content and the consequences of breaking it, such as account suspension. OpenGovMail supports this with spam, phishing and malware filtering, sender and domain blocking, and account suspension and removal.
+
 - To report illegal content on a deployment, including child sexual abuse material, contact the organization that runs it and your national law enforcement authorities.
-- To report illegal content in this project's repositories, issues or discussions, email the address above. We will remove it and report it to the authorities where the law requires.
+- To report illegal content in this project's repositories, issues or discussions, email <security@opensource.lk>. We will remove it and report it to the authorities where the law requires.

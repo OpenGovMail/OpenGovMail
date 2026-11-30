@@ -42,6 +42,7 @@ OpenGovMail is installed with its Helm chart on Kubernetes. Start with the [quic
 - [Documentation style guide](style-guide.md)
 - [Code of conduct](../CODE_OF_CONDUCT.md)
 - [Security policy](../SECURITY.md)
+- [Privacy and data protection](../PRIVACY.md)
 
 ## Project planning
 
