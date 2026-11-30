@@ -4,7 +4,10 @@ ENV DEBIAN_FRONTEND=noninteractive
 # ======================================
 # Install Postfix + SQLite + Tools
 # ======================================
+# Upgrade first, so the image gets Debian security fixes that the base image
+# doesn't include yet.
 RUN apt-get update && \
+    apt-get upgrade -y && \
     apt-get install -y --no-install-recommends \
         ca-certificates \
         gnupg \
