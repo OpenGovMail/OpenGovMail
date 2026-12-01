@@ -57,6 +57,8 @@ jobs:
       contents: read
       packages: write
       pull-requests: read
+      # The image build signs each image with cosign, keyless.
+      id-token: write
 
   chart:
     needs: notes
