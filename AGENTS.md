@@ -16,7 +16,7 @@ Raven lives in its own repository, [OpenGovMail/raven](https://github.com/OpenGo
 |---|---|
 | `charts/opengovmail/` | The umbrella Helm chart: `Chart.yaml`, `values.yaml`, `values-example.yaml` and templates |
 | `charts/opengovmail/charts/<name>/` | Local subcharts (opendkim, postfix, redis, unbound, rspamd, seaweedfs, raven, tuwunel) |
-| `services/smtp/`, `services/dkim/`, `services/certbot/` | Dockerfiles for the images CI publishes |
+| `services/smtp/`, `services/dkim/`, `services/metadata-service/` | Dockerfiles for the images CI publishes |
 | `infra/` | Cluster setup applied once, such as the cert-manager issuers |
 | `docs/` | Documentation, organized by topic type (see [docs/style-guide.md](docs/style-guide.md)) |
 | `test/` | Load and security tests |
@@ -63,6 +63,7 @@ Running a change end to end needs an amd64 test server. [Run your own build](doc
 
 - **Every pull request is linked to an issue.** Before you start a change, find its issue and check nobody else is working on it. If there is no issue, propose one. Follow the `open-pull-request` skill.
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): summary`, for example `feat(charts): add Nextcloud Talk with a coturn TURN server` or `docs: document the Helm install`. Keep the body to a line or two.
+- Sign every commit. `main` accepts only signed commits, and "Sign your commits" in [CONTRIBUTING.md](CONTRIBUTING.md) links to how to set it up. Don't turn signing off with `--no-gpg-sign` or `-c commit.gpgsign=false`.
 - Name branches after the issue: `<issue-number>-short-description`.
 - Keep each pull request to one change, fill in [the pull request template](.github/pull_request_template.md) and link the issue with `Closes #<number>`.
 - Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for any change users would notice. The changelog follows Keep a Changelog.

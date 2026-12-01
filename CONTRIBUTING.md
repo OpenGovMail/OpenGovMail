@@ -117,6 +117,12 @@ docs: document the Helm install
 
 Keep the message to a subject line and a line or two of body. Put the details in the pull request.
 
+### Sign your commits
+
+`main` accepts only signed commits, so sign every commit in your pull request. GitHub marks an unsigned commit "Unverified". Sign your commits before you ask for a review. Commits you make in the GitHub web UI, such as an applied review suggestion, are signed already.
+
+To set up signing with an SSH or GPG key, follow [Signing commits](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits) in the GitHub documentation.
+
 ### Pull requests
 
 1. Open a draft pull request early, so maintainers can follow along and help.
