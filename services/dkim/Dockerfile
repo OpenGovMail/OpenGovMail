@@ -5,7 +5,10 @@ EXPOSE 8891
 # non root opendkim user
 RUN groupadd -r opendkim && useradd -r -g opendkim -s /usr/sbin/nologin opendkim
 
+# Upgrade first, so the image gets Debian security fixes that the base image
+# doesn't include yet.
 RUN apt-get update && \
+    apt-get upgrade -y && \
     apt-get install -y --no-install-recommends \
     opendkim \
     opendkim-tools \
