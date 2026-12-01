@@ -12,6 +12,7 @@ OpenGovMail is installed with its Helm chart on Kubernetes. Start with the [quic
 - [Add users](how-to/add-users.md)
 - [Add the collaboration services](how-to/enable-collaboration.md)
 - [Upgrade OpenGovMail](how-to/upgrade.md)
+- [Verify the OpenGovMail images](how-to/verify-images.md)
 - [Troubleshooting](troubleshooting.md)
 
 ## Use OpenGovMail
@@ -42,6 +43,7 @@ OpenGovMail is installed with its Helm chart on Kubernetes. Start with the [quic
 - [Documentation style guide](style-guide.md)
 - [Code of conduct](../CODE_OF_CONDUCT.md)
 - [Security policy](../SECURITY.md)
+- [Privacy and data protection](../PRIVACY.md)
 
 ## Project planning
 
