@@ -34,6 +34,7 @@ domains:
 
 - OpenDKIM container entrypoint still generates missing DKIM keys at startup.
 - Config changes trigger rolling restart through checksum annotations.
+- The container's root filesystem is read-only. OpenDKIM writes keys to `/etc/dkimkeys`, and its PID file and temporary files to `emptyDir` volumes at `/var/run/opendkim` and `/tmp`.
 
 ## Local Testing (Step-by-Step)
 

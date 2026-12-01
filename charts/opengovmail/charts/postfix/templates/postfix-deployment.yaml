@@ -24,6 +24,37 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # The root filesystem is read-only, so everything Postfix writes lives on an
+      # emptyDir. An emptyDir starts out owned by root with mode 0777, so this sets
+      # the owners and modes Postfix checks for, and creates /etc/mailname, which
+      # the image's entrypoint writes on every start.
+      initContainers:
+        - name: prepare-dirs
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              chmod 0755 /var/spool/postfix /var/log
+              chown postfix:postfix /var/lib/postfix
+              chmod 0755 /var/lib/postfix
+              touch /run/postfix-etc/mailname
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: spool
+              mountPath: /var/spool/postfix
+            - name: data
+              mountPath: /var/lib/postfix
+            - name: log
+              mountPath: /var/log
+            - name: etc
+              mountPath: /run/postfix-etc
       containers:
         - name: postfix
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
@@ -65,6 +96,19 @@ spec:
               mountPath: /certs
               readOnly: true
             {{- end }}
+            # The mail queue, Postfix's data and its log. They last as long as the
+            # pod, as they did when they were on the container filesystem.
+            - name: spool
+              mountPath: /var/spool/postfix
+            - name: data
+              mountPath: /var/lib/postfix
+            - name: log
+              mountPath: /var/log
+            - name: tmp
+              mountPath: /tmp
+            - name: etc
+              mountPath: /etc/mailname
+              subPath: mailname
           {{- if .Values.probes.enabled }}
           startupProbe:
             tcpSocket:
@@ -110,3 +154,13 @@ spec:
           secret:
             secretName: {{ include "opengovmail.tlsSecretName" . }}
         {{- end }}
+        - name: spool
+          emptyDir: {}
+        - name: data
+          emptyDir: {}
+        - name: log
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: etc
+          emptyDir: {}

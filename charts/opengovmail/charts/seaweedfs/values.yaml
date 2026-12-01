@@ -27,7 +27,8 @@ securityContext:
   capabilities:
     drop:
       - ALL
-  readOnlyRootFilesystem: false
+  # SeaweedFS writes to its data volume, and to an emptyDir at /tmp.
+  readOnlyRootFilesystem: true
 
 # Deployment mode.
 #   combined: one process via `weed server -s3` (default; lazy path).
