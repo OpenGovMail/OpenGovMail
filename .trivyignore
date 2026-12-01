@@ -12,3 +12,10 @@
 # limits and spam scoring need. This skips KSV-0024 for every workload, so check
 # that any new hostPort is intended too. See #486.
 KSV-0024 exp:2027-06-01
+
+# A ConfigMap holds a secret. Trivy matches on the key name, and ThunderID's chart
+# always writes the key direct_auth_secret into its config-map.yaml. The value is
+# only the {{.DIRECT_AUTH_SECRET}} placeholder, which ThunderID fills from the
+# Raven Secret. This skips KSV-0109 for every ConfigMap, so check new ConfigMaps
+# for secrets in review. See #484.
+KSV-0109 exp:2027-06-01

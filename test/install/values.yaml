@@ -10,12 +10,6 @@ global:
     clientSecret: ci
     directAuthSecret: ci
 
-thunderid:
-  configuration:
-    server:
-      security:
-        directAuthSecret: ci
-
 # The collaboration services are too large for a CI runner, alongside mail.
 nextcloud:
   enabled: false

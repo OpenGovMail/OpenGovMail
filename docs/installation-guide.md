@@ -168,14 +168,12 @@ Each release publishes the chart to the GitHub Container Registry, with the Thun
 1. Install the chart. Replace `<your-admin-password>` with a password for the ThunderID administrator:
 
    ```bash
-   DIRECT_AUTH_SECRET=$(openssl rand -hex 32)
    helm install opengovmail oci://ghcr.io/opengovmail/charts/opengovmail \
      --version <version> \
      -f ~/my-values.yaml \
      --set-string global.thunderAdmin.password='<your-admin-password>' \
      --set global.ravenIdp.clientSecret=$(openssl rand -hex 32) \
-     --set global.ravenIdp.directAuthSecret=$DIRECT_AUTH_SECRET \
-     --set thunderid.configuration.server.security.directAuthSecret=$DIRECT_AUTH_SECRET \
+     --set global.ravenIdp.directAuthSecret=$(openssl rand -hex 32) \
      --namespace opengovmail \
      --create-namespace
    ```
@@ -187,7 +185,7 @@ Each release publishes the chart to the GitHub Container Registry, with the Thun
 |---|---|
 | `global.thunderAdmin.password` | The password for the ThunderID `admin` user. If you do not give a password, the chart makes one. To show it, use `kubectl get secret opengovmail-thunder-admin -n opengovmail -o jsonpath='{.data.password}' \| base64 -d` |
 | `global.ravenIdp.clientSecret` | The secret that Raven uses to sign in to ThunderID. Set it on the first installation only. Upgrades use the value that is in the cluster. |
-| `global.ravenIdp.directAuthSecret` and `thunderid.configuration.server.security.directAuthSecret` | The secret that protects the password check of ThunderID. The two values must be the same. |
+| `global.ravenIdp.directAuthSecret` | The secret that protects the password check of ThunderID. Raven and ThunderID both read it from the Raven Secret. Set it on the first installation only. Upgrades use the value that is in the cluster. |
 
 The user that runs Helm must have `get` permission on Secrets and `list` permission on Deployments in the namespace. The chart reads these items when it makes the Kubernetes resources. The `admin` and `edit` roles of Kubernetes have the two permissions.
 

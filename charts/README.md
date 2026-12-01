@@ -44,7 +44,7 @@ Mail clients sign in with a password. OAuth sign-in for mail clients isn't set u
 |---|---|
 | Admin password (`opengovmail-thunder-admin`, username `admin`) | Set it with `global.thunderAdmin.password`. If left blank, the chart generates one with `lookup`, which only works for a real `helm upgrade --install`. A `helm template \| kubectl apply` (GitOps) render can't see the cluster and mints a new password on every render. |
 | `global.ravenIdp.clientSecret` | Supply on first install. Reused from the cluster afterwards. A different value later fails the render, because the setup job never registers it again. |
-| `global.ravenIdp.directAuthSecret` | Supply on first install, with the same value in `thunderid.configuration.server.security.directAuthSecret`. On upgrades, pass ThunderID's copy again. |
+| `global.ravenIdp.directAuthSecret` | Supply on first install. Reused from the cluster afterwards. ThunderID reads it from the same Secret through `thunderid.deployment.secretEnv`, so its config holds only a `{{.DIRECT_AUTH_SECRET}}` placeholder. |
 
 ### Permissions
 

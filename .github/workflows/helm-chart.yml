@@ -20,7 +20,6 @@ jobs:
       SECRETS: >-
         --set global.ravenIdp.clientSecret=ci
         --set global.ravenIdp.directAuthSecret=ci
-        --set thunderid.configuration.server.security.directAuthSecret=ci
 
     steps:
       - name: Checkout code
