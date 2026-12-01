@@ -53,6 +53,7 @@ Run these steps before you start writing code, not just at the end.
    - Link the issue in the description:
      - `Closes #<number>` when this pull request finishes the issue. GitHub closes the issue when it merges.
      - `Part of #<number>` when the issue needs several pull requests. Use `Closes` in the last one.
+   - Title it as a Conventional Commit, with a type and scope from [.github/workflows/pull-request.yml](../../../.github/workflows/pull-request.yml). The Pull Request check fails on a title it can't parse or a description with no linked issue.
    - Keep the pull request to the one change the issue describes. Unrelated fixes get their own issue and pull request.
    - Add an entry under `[Unreleased]` in `CHANGELOG.md` if users will notice the change.
 

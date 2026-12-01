@@ -1,0 +1,10 @@
+{{- /* Fails the render on keys renamed from redis to valkey, which Helm would ignore. */}}
+{{- if hasKey .Values "redis" }}
+  {{- fail "redis was renamed to valkey. Rename it in your values; see CHANGELOG.md." }}
+{{- end }}
+{{- if hasKey ((.Values.rspamd).dependencies | default dict) "redis" }}
+  {{- fail "rspamd.dependencies.redis was renamed to rspamd.dependencies.valkey. Rename it in your values; see CHANGELOG.md." }}
+{{- end }}
+{{- if hasKey (.Values.nextcloudDeps | default dict) "redis" }}
+  {{- fail "nextcloudDeps.redis was renamed to nextcloudDeps.valkey. Rename it in your values; see CHANGELOG.md." }}
+{{- end }}

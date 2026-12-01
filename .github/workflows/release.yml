@@ -1,0 +1,93 @@
+name: Release
+
+# A release tag (v0.7.0) publishes the images and the chart, then creates the
+# GitHub release with the notes from the tag's section of CHANGELOG.md. The
+# release comes last, so it never points to an image or chart that isn't there.
+# A tag with a suffix (v1.0.0-rc.1) becomes a pre-release.
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs first, so a tag with no changelog section publishes nothing.
+  notes:
+    name: Read the changelog
+    runs-on: ubuntu-latest
+    if: github.repository == 'OpenGovMail/OpenGovMail'
+    outputs:
+      notes: ${{ steps.notes.outputs.notes }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Takes the lines between "## [<version>]" and the next version heading
+      # or the compare links at the end of the file.
+      - name: Extract the notes for this version
+        id: notes
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v heading="## [$VERSION]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && (/^## \[/ || /^\[[^]]+\]: /) { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error file=CHANGELOG.md::CHANGELOG.md has no notes under ## [$VERSION]"
+            exit 1
+          fi
+          {
+            echo 'notes<<CHANGELOG_EOF'
+            cat notes.md
+            echo 'CHANGELOG_EOF'
+          } >> "$GITHUB_OUTPUT"
+
+  # GitHub loads a local reusable workflow from the tagged commit, not from the
+  # runner's files, so the ./ form is safe here. actionlint doesn't accept the
+  # $/ form that zizmor suggests yet.
+  images:
+    needs: notes
+    uses: ./.github/workflows/build-and-push-images.yml # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+      packages: write
+      pull-requests: read
+      # The image build signs each image with cosign, keyless.
+      id-token: write
+
+  chart:
+    needs: notes
+    uses: ./.github/workflows/publish-chart.yml # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+      packages: write
+
+  release:
+    name: Create the GitHub release
+    needs: [notes, images, chart]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ needs.notes.outputs.notes }}
+        run: |
+          PRERELEASE=
+          case "$GITHUB_REF_NAME" in
+            *-*) PRERELEASE=--prerelease ;;
+          esac
+          # PRERELEASE is empty or one flag, and is left unquoted on purpose.
+          # shellcheck disable=SC2086
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --notes "$NOTES" \
+            $PRERELEASE

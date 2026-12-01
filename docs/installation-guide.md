@@ -32,7 +32,7 @@ The installation has five stages:
 | CPU | 1 CPU for email. 2 CPUs with the collaboration services. |
 | Memory | 4 GB |
 | Network | A static public IP address. Inbound and outbound connections on port 25 must be possible. |
-| Kubernetes | k3s, or a different cluster with an ingress controller. Postfix and Raven use host ports, thus mail operates on one node only. |
+| Kubernetes | Version 1.35 to 1.37. k3s, or a different cluster with an ingress controller. Postfix and Raven use host ports, thus mail operates on one node only. |
 | Tools | [Helm](https://helm.sh/docs/intro/install/), [kubectl](https://kubernetes.io/docs/tasks/tools/), [Git](https://git-scm.com/), `openssl` |
 | cert-manager | v1.20.0. You install it in Step 3. |
 
@@ -121,17 +121,11 @@ The collaboration services use more ports. Read [Hostnames and ports](reference/
 
 ### Step 4: Create the certificate issuers
 
-1. Get the repository:
-
-   ```bash
-   git clone https://github.com/OpenGovMail/OpenGovMail.git
-   cd OpenGovMail
-   ```
-
+1. Find the version to install on the [releases page](https://github.com/OpenGovMail/OpenGovMail/releases), for example `0.7.0`. In the commands of this guide, replace `<version>` with this number. Do not include the `v`.
 2. Create the two Let's Encrypt ClusterIssuers:
 
    ```bash
-   kubectl apply -f infra/clusterissuers-http01.yaml
+   kubectl apply -f https://raw.githubusercontent.com/OpenGovMail/OpenGovMail/v<version>/infra/clusterissuers-http01.yaml
    ```
 
 3. Make sure that the two issuers show `True` in the `READY` column:
@@ -149,7 +143,13 @@ The two issuers use the HTTP-01 challenge. Let's Encrypt connects to each hostna
 
 ### Step 5: Write a values file
 
-1. Copy [values-example.yaml](../charts/opengovmail/values-example.yaml) to a file outside the repository, for example `~/my-values.yaml`.
+1. Get [values-example.yaml](../charts/opengovmail/values-example.yaml) for your version, as `~/my-values.yaml`:
+
+   ```bash
+   curl -fsSL -o ~/my-values.yaml \
+     https://raw.githubusercontent.com/OpenGovMail/OpenGovMail/v<version>/charts/opengovmail/values-example.yaml
+   ```
+
 2. Set `global.domain` to your domain. The chart uses this value for the mail hostname, the certificate names and other settings. If `global.domain` has no value, the installation stops with the error `global.domain is required`.
 3. Set `thunderid.configuration.server.publicUrl` and `thunderid.configuration.gateClient.hostname` to the same domain. The ThunderID chart cannot read `global.domain`, thus you must write the domain again here. If the values are different, the installation stops.
 4. Do not change `thunderid.declarativeResources.secret.name` from `thunderid-tls`. With this name, the chart gets the ThunderID certificate before the ThunderID setup job starts.
@@ -163,17 +163,14 @@ Do not put secrets in this file. You give the secrets on the command line in Ste
 
 ### Step 6: Install the chart
 
-1. Get the ThunderID and Nextcloud charts. Git does not keep these charts:
+Each release publishes the chart to the GitHub Container Registry, with the ThunderID and Nextcloud charts in it. Helm gets it from `oci://ghcr.io/opengovmail/charts/opengovmail`.
 
-   ```bash
-   helm dependency update ./charts/opengovmail
-   ```
-
-2. Install the chart. Replace `<your-admin-password>` with a password for the ThunderID administrator:
+1. Install the chart. Replace `<your-admin-password>` with a password for the ThunderID administrator:
 
    ```bash
    DIRECT_AUTH_SECRET=$(openssl rand -hex 32)
-   helm install opengovmail ./charts/opengovmail \
+   helm install opengovmail oci://ghcr.io/opengovmail/charts/opengovmail \
+     --version <version> \
      -f ~/my-values.yaml \
      --set-string global.thunderAdmin.password='<your-admin-password>' \
      --set global.ravenIdp.clientSecret=$(openssl rand -hex 32) \
@@ -242,7 +239,7 @@ The user that runs Helm must have `get` permission on Secrets and `list` permiss
 
 We test the chart on k3s with one node. On a different cluster, do these changes:
 
-- In `infra/clusterissuers-http01.yaml` and in your values, change the ingress class from `traefik` to the class of your ingress controller.
+- In [the issuers file](../infra/clusterissuers-http01.yaml) and in your values, change the ingress class from `traefik` to the class of your ingress controller.
 - Postfix uses ports 25 and 587 as host ports. Raven uses ports 143 and 993 as host ports. Put them on one node. The MX record must point to the public IP address of this node.
 - Raven connects to ThunderID through the public name of the server on port 8090. The cluster must send traffic from a pod to the external IP address of its node (hairpin NAT). k3s does this.
 

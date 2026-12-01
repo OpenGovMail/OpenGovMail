@@ -52,7 +52,7 @@ Releases follow [Semantic Versioning](https://semver.org/). The chart version, t
 
    Title the pull request `chore(release): prepare v<version>`.
 
-7. **Stop there.** After the pull request merges, a maintainer tags the merge commit `v<version>`, pushes the tag (which builds and publishes the images) and publishes the GitHub release. Don't create or push tags yourself.
+7. **Stop there.** After the pull request merges, a maintainer tags the merge commit `v<version>` and pushes the tag. The Release workflow then publishes the images and the chart, and creates the GitHub release with the notes from the version's section of `CHANGELOG.md`. Don't create or push tags yourself.
 
 ## Done when
 
