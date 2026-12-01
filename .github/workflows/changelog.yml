@@ -1,0 +1,58 @@
+name: Changelog
+
+# Reminds a pull request that changes the chart or the images to add an entry
+# under [Unreleased] in CHANGELOG.md. It only warns, and never fails the check.
+#
+# Skipped for Dependabot, for docs:, ci: and test: titles, and for pull requests
+# with the no-changelog label. A change of label or title runs it again.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, labeled, unlabeled]
+
+permissions: {}
+
+# A newer push, edit or label replaces the check in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  reminder:
+    name: Changelog reminder
+    runs-on: ubuntu-latest
+    permissions:
+      # Lists the pull request's files through the API. No code is checked out.
+      pull-requests: read
+    if: >-
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      !contains(github.event.pull_request.labels.*.name, 'no-changelog')
+    steps:
+      - name: Check for a changelog entry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ github.event.pull_request.title }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if printf '%s' "$TITLE" | grep -Eq '^(docs|ci|test)(\([^)]*\))?!?:'; then
+            echo "The title is docs:, ci: or test:, which needs no changelog entry."
+            exit 0
+          fi
+
+          FILES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files" --jq '.[].filename')
+
+          if ! printf '%s\n' "$FILES" | grep -Eq '^(charts|services)/'; then
+            echo "No change under charts/ or services/."
+            exit 0
+          fi
+          if printf '%s\n' "$FILES" | grep -qx 'CHANGELOG.md'; then
+            echo "CHANGELOG.md is changed."
+            exit 0
+          fi
+
+          MESSAGE="This pull request changes charts/ or services/ but not CHANGELOG.md. If users will notice the change, add an entry under [Unreleased] in CHANGELOG.md. If they won't, add the no-changelog label."
+          echo "::warning file=CHANGELOG.md,title=No changelog entry::$MESSAGE"
+          {
+            echo "### No changelog entry"
+            echo
+            echo "$MESSAGE"
+          } >> "$GITHUB_STEP_SUMMARY"

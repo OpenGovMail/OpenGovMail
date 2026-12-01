@@ -30,6 +30,10 @@ probes:
 
 resources: {}
 
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+
 # Postfix must start as root: its master and postfix commands refuse to run
 # otherwise. It then runs its daemons as the postfix user, mostly in a chroot.
 # So root keeps only the capabilities Postfix needs, each one tested by
@@ -38,10 +42,13 @@ resources: {}
 #   SETUID, SETGID               switch the daemons to the postfix user
 #   SYS_CHROOT                   run the daemons master.cf marks as chrooted
 #   NET_BIND_SERVICE             bind ports 25 and 587
+# The root filesystem is read-only. The queue, /var/lib/postfix, /var/log, /tmp
+# and /etc/mailname are emptyDir volumes.
 securityContext:
   runAsUser: 0
   runAsGroup: 0
   allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
   capabilities:
     drop:
       - ALL

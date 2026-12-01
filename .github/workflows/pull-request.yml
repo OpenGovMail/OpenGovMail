@@ -1,0 +1,90 @@
+name: Pull Request
+
+# Checks two rules from CONTRIBUTING.md: the title follows Conventional Commits,
+# and the description links the issue the pull request is for.
+#
+# pull_request_target runs from the base branch, with the base repository's
+# token, and doesn't wait for a maintainer to approve a first-time contributor's
+# run. That is only safe because no job checks out or runs the pull request's
+# code: both jobs read the title and body from the event alone.
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+# A newer edit or push replaces the check in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: Conventional Commit title
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      # Scopes are optional. When a title has one, it must be on this list.
+      - name: Check the title
+        uses: amannn/action-semantic-pull-request@2252a14e810aa9b85c2d560bd7070c802206ecf6 # v6.1.2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          types: |
+            feat
+            fix
+            docs
+            refactor
+            perf
+            test
+            build
+            ci
+            chore
+            revert
+          scopes: |
+            charts
+            postfix
+            opendkim
+            rspamd
+            unbound
+            redis
+            seaweedfs
+            raven
+            tuwunel
+            nextcloud
+            thunderid
+            smtp
+            dkim
+            certbot
+            metadata-service
+            docker
+            infra
+            docs
+            agents
+            deps
+            release
+          requireScope: false
+
+  linked-issue:
+    name: Linked issue
+    runs-on: ubuntu-latest
+    permissions: {}
+    # Dependabot and release pull requests have no issue.
+    if: >-
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      !startsWith(github.event.pull_request.title, 'chore(release):')
+    steps:
+      - name: Check the description links an issue
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # "Closes #12", "Fixes #12" or "Part of #12", in any case. The issue can
+          # also be a full link to an issue in this repository.
+          ISSUE='(#[0-9]+|https://github\.com/OpenGovMail/OpenGovMail/issues/[0-9]+)'
+          if printf '%s\n' "$BODY" | grep -Eiq "(^|[^[:alnum:]])(closes|fixes|part of)[[:space:]]+$ISSUE"; then
+            echo "The description links an issue."
+            exit 0
+          fi
+          echo "::error title=No linked issue::Every pull request is linked to an issue. Add \"Closes #<number>\" to the description if this pull request finishes the issue, or \"Part of #<number>\" if the issue needs more pull requests. If there is no issue yet, open one first, as CONTRIBUTING.md describes."
+          exit 1

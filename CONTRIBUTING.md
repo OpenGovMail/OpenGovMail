@@ -117,12 +117,20 @@ docs: document the Helm install
 
 Keep the message to a subject line and a line or two of body. Put the details in the pull request.
 
+### Sign your commits
+
+`main` accepts only signed commits, so sign every commit in your pull request. GitHub marks an unsigned commit "Unverified". Sign your commits before you ask for a review. Commits you make in the GitHub web UI, such as an applied review suggestion, are signed already.
+
+To set up signing with an SSH or GPG key, follow [Signing commits](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits) in the GitHub documentation.
+
 ### Pull requests
 
 1. Open a draft pull request early, so maintainers can follow along and help.
-2. Fill in the pull request template, including how you tested the change.
-3. Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for any change users would notice.
+2. Give it a Conventional Commit title, and fill in the pull request template, including how you tested the change. Link the issue in the description with `Closes #<number>`, `Fixes #<number>` or `Part of #<number>`.
+3. Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for any change users would notice. If your pull request changes `charts/` or `services/` without one, the Changelog workflow shows a warning. It doesn't fail. If users won't notice the change, a maintainer adds the `no-changelog` label, which turns the warning off. Pull requests from Dependabot, and pull requests with a `docs:`, `ci:` or `test:` title, aren't checked.
 4. Mark it ready for review when CI passes.
+
+The Pull Request workflow checks the title and the linked issue, and its failure message says what to fix. The types it allows are `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` and `revert`. A scope is optional. The scopes it allows are listed in [.github/workflows/pull-request.yml](.github/workflows/pull-request.yml). The check runs the workflow from `main`, so a scope that you add to the list works after that change merges. Dependabot and `chore(release)` pull requests don't need an issue.
 
 A maintainer reviews it, may ask for changes, and merges it into `main`. If a pull request has waited a while without a response, ask in Slack.
 
@@ -168,7 +176,17 @@ Releases follow [Semantic Versioning](https://semver.org/). The chart version an
 2. Sets `version` and `appVersion` in [charts/opengovmail/Chart.yaml](charts/opengovmail/Chart.yaml).
 3. Pins `image.tag` in the Postfix and OpenDKIM subcharts to the new version.
 
-After it merges, the maintainer tags the merge commit `v<version>` and pushes the tag, which builds and publishes the images, then publishes the GitHub release.
+After it merges, the maintainer tags the merge commit `v<version>` and pushes the tag. The tag starts the Release workflow, which:
+
+1. Reads the `## [<version>]` section of `CHANGELOG.md`. If there is no such section, the workflow stops and publishes nothing.
+2. At the same time:
+   - Builds and publishes the images.
+   - Packages the chart, with the ThunderID and Nextcloud charts in it, and pushes it to `oci://ghcr.io/opengovmail/charts/opengovmail`. If the chart `version` doesn't match the tag, this step fails and pushes nothing.
+3. Creates the GitHub release, with that changelog section as its notes, after the images and the chart are published. A tag with a suffix, such as `v1.0.0-rc.1`, becomes a pre-release.
+
+If a job fails for a passing reason, such as a network error, re-run the failed jobs. If the fix needs a new commit, delete the tag, then tag the fixed commit and push the tag again.
+
+The first time the chart is published, a maintainer sets the `charts/opengovmail` package on GitHub to public, so users can install it without signing in.
 
 A release with breaking changes says so in the changelog, with the steps users need to upgrade.
 

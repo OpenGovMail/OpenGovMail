@@ -101,10 +101,10 @@ opendkim:
 postfix:
   enabled: true
 
-redis:
+unbound:
   enabled: false
 
-unbound:
+valkey:
   enabled: false
 
 rspamd:
@@ -196,11 +196,9 @@ thunderid:
     # SQLite is single-writer, so run exactly one pod.
     replicaCount: 1
     securityContext:
-      # 1.0.0-alpha2 dropped the "must be false when using sqlite" caveat from its
-      # own values: the database now lives on a PVC at /opt/thunderid/database and
-      # /tmp is an emptyDir, so nothing needs to write to the image filesystem.
-      # Left false until a k3d run proves true works; flip it and delete this note.
-      readOnlyRootFilesystem: false
+      # The database lives on a PVC at /opt/thunderid/database and /tmp is an
+      # emptyDir, so nothing writes to the image filesystem.
+      readOnlyRootFilesystem: true
 
   # A single SQLite pod cannot be horizontally scaled. The chart defaults HPA on
   # (min 1 / max 10); a 2nd pod sharing the one RWO PVC locks writes and breaks
@@ -521,7 +519,7 @@ nextcloud:
 
   externalRedis:
     enabled: true
-    host: "nextcloud-redis"
+    host: "nextcloud-valkey"
     port: "6379"
 
   # Nextcloud needs background jobs every 5 minutes; the compose setup never had them.
@@ -544,7 +542,7 @@ nextcloud:
       cert-manager.io/cluster-issuer: le-prod
       traefik.ingress.kubernetes.io/router.entrypoints: websecure
 
-# Postgres and Redis for Nextcloud, rendered by templates/nextcloud-*.yaml.
+# Postgres and Valkey for Nextcloud, rendered by templates/nextcloud-*.yaml.
 # Separate from the nextcloud block because that one is the upstream chart's scope.
 nextcloudDeps:
   # Release-independent so nothing assumes the release is called opengovmail.
@@ -634,11 +632,11 @@ nextcloudDeps:
       requests: {cpu: 25m, memory: 32Mi}
       limits: {cpu: 200m, memory: 64Mi}
 
-  redis:
-    serviceName: nextcloud-redis
+  valkey:
+    serviceName: nextcloud-valkey
     image:
-      repository: redis
-      tag: "7-alpine"
+      repository: valkey/valkey
+      tag: "9.1-alpine"
       pullPolicy: IfNotPresent
     resources:
       requests:

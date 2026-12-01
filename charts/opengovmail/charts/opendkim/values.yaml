@@ -24,7 +24,9 @@ securityContext:
   capabilities:
     drop:
       - ALL
-  readOnlyRootFilesystem: false
+  # OpenDKIM writes to the keys volume, and to emptyDir volumes at
+  # /var/run/opendkim and /tmp.
+  readOnlyRootFilesystem: true
 
 autoscaling:
   enabled: false

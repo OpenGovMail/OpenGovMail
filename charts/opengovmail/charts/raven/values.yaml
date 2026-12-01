@@ -20,10 +20,15 @@ fullnameOverride: ""
 podAnnotations: {}
 
 # Raven's upstream image expects to bind low ports and manage /app/data as root.
-podSecurityContext: {}
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+# The root filesystem is read-only. Raven writes to its data volume, and to
+# emptyDir volumes at /var/run/raven, /var/spool/postfix/private and /tmp.
 securityContext:
   runAsUser: 0
   runAsGroup: 0
+  readOnlyRootFilesystem: true
 
 service:
   # ClusterIP for in-cluster bring-up. Public mail needs LoadBalancer or hostPort

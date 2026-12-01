@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `PRIVACY.md`, a privacy and data protection statement, and an acceptable-use section in `SECURITY.md` ([#460](https://github.com/OpenGovMail/OpenGovMail/issues/460)).
+- The CI signs every image it publishes from `main` and from release tags with cosign keyless signing, and attaches an SBOM and full build provenance. [Verify the OpenGovMail images](docs/how-to/verify-images.md) shows how to check them ([#442](https://github.com/OpenGovMail/OpenGovMail/issues/442)).
+- Each release publishes the chart to `oci://ghcr.io/opengovmail/charts/opengovmail`, with the ThunderID and Nextcloud charts in it. The installation, quickstart and upgrade guides install from it with `--version`, so you no longer clone the repository or run `helm dependency build` ([#440](https://github.com/OpenGovMail/OpenGovMail/issues/440)).
+
+### Changed
+
+- Unbound runs as a non-root user with every capability dropped, using the maintained `klutchell/unbound:1.26.2` image instead of the unmaintained `mvance/unbound:latest`. The pod sets the safe sysctl `net.ipv4.ip_unprivileged_port_start=53`, so Unbound still listens on port 53. A custom `unbound.configuration` that sets `chroot`, `username` or paths under `/opt/unbound` needs updating, and `unbound.configuration` can no longer be empty ([#428](https://github.com/OpenGovMail/OpenGovMail/issues/428)).
+- Valkey replaces Redis. In your values, rename `redis` to `valkey`, `rspamd.dependencies.redis` to `rspamd.dependencies.valkey` and `nextcloudDeps.redis` to `nextcloudDeps.valkey`. Valkey starts on a new volume, so Rspamd's learned Bayes data starts empty, and the old `data-<release>-redis-0` PVC has to be deleted by hand ([#459](https://github.com/OpenGovMail/OpenGovMail/issues/459)).
 
 ### Removed
 
@@ -18,11 +25,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- OpenDKIM, SeaweedFS, Raven, Postfix and ThunderID run with a read-only root filesystem, and the Postfix and Raven pods use the `RuntimeDefault` seccomp profile. What they write goes to their volumes or to new `emptyDir` volumes. Postfix gets a `prepare-dirs` init container that sets up its folders ([#483](https://github.com/OpenGovMail/OpenGovMail/issues/483)).
 - Postfix still starts as root, because Postfix can't run any other way, but root in its container keeps only the capabilities Postfix needs (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID`, `SETGID`, `SYS_CHROOT` and `NET_BIND_SERVICE`), and privilege escalation is off ([#485](https://github.com/OpenGovMail/OpenGovMail/issues/485)).
 
 ### Fixed
 
+- The `opengovmail-smtp` and `opengovmail-dkim` images install Debian security updates when they're built, so they no longer ship with known vulnerabilities in Kerberos, the MariaDB client, zlib and zstd ([#482](https://github.com/OpenGovMail/OpenGovMail/issues/482)).
 - `helm test` for OpenDKIM connects to the `opendkim` Service. It used the release-prefixed name, which no Service has, so the test always failed ([#453](https://github.com/OpenGovMail/OpenGovMail/pull/453)).
+
+### Security
+
+- The Talk TURN server uses coturn 4.19.2, up from 4.18.0. coturn 4.19.0 and 4.19.1 fix several security problems in STUN and TURN message handling. The Nextcloud and Tuwunel OIDC register jobs run on `python:3.15-alpine`, up from `python:3.12-alpine` ([#457](https://github.com/OpenGovMail/OpenGovMail/pull/457)).
 
 ## [0.6.1] - 2026-11-17
 
