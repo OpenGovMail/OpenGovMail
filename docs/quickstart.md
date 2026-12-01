@@ -69,12 +69,9 @@ You must have these items:
 
    The command must show one node with the status `Ready`.
 
-### Step 3: Get the chart
+### Step 3: Choose the version
 
-```bash
-git clone https://github.com/OpenGovMail/OpenGovMail.git
-cd OpenGovMail
-```
+Find the newest version on the [releases page](https://github.com/OpenGovMail/OpenGovMail/releases), for example `0.7.0`. In the commands of this guide, replace `<version>` with this number. Do not include the `v`.
 
 ## Part 2: Prepare the certificates
 
@@ -93,7 +90,7 @@ helm install cert-manager oci://quay.io/jetstack/charts/cert-manager \
 1. Create the issuers:
 
    ```bash
-   kubectl apply -f infra/clusterissuers-http01.yaml
+   kubectl apply -f https://raw.githubusercontent.com/OpenGovMail/OpenGovMail/v<version>/infra/clusterissuers-http01.yaml
    ```
 
 2. Make sure that the issuers are ready:
@@ -108,7 +105,7 @@ helm install cert-manager oci://quay.io/jetstack/charts/cert-manager \
 
 ### Step 1: Write a values file
 
-1. Create the file `my-values.yaml` in your home directory. Do not put it in the repository. This prevents a commit of the file by accident.
+1. Create the file `my-values.yaml` in your home directory.
 2. Copy this text into the file:
 
    ```yaml
@@ -146,9 +143,9 @@ helm install cert-manager oci://quay.io/jetstack/charts/cert-manager \
 2. Run these commands. Replace `<your-admin-password>` with the password:
 
    ```bash
-   helm dependency update ./charts/opengovmail
    DIRECT_AUTH_SECRET=$(openssl rand -hex 32)
-   helm install opengovmail ./charts/opengovmail \
+   helm install opengovmail oci://ghcr.io/opengovmail/charts/opengovmail \
+     --version <version> \
      -f ~/my-values.yaml \
      --set-string global.thunderAdmin.password='<your-admin-password>' \
      --set global.ravenIdp.clientSecret=$(openssl rand -hex 32) \

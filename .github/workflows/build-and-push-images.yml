@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - main
-    # A release tag (v0.4.0) builds every image as 0.4.0. Not v.0.4.0: semver can't parse it.
-    tags:
-      - 'v[0-9]*'
   # Pull requests build and scan the changed images to catch a broken Dockerfile
   # or a vulnerable image before it merges, but never log in or push.
   pull_request:
@@ -14,6 +11,9 @@ on:
       - 'services/**'
       - '.github/workflows/build-and-push-images.yml'
   workflow_dispatch:
+  # The Release workflow calls this one for a release tag (v0.4.0), which builds
+  # every image as 0.4.0. Not v.0.4.0: semver can't parse it.
+  workflow_call:
 
 # A new push to a pull request cancels its build in progress.
 concurrency:
