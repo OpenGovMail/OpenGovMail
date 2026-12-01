@@ -20,7 +20,7 @@ Raven lives in its own repository, [OpenGovMail/raven](https://github.com/OpenGo
 | `infra/` | Cluster setup applied once, such as the cert-manager issuers |
 | `docs/` | Documentation, organized by topic type (see [docs/style-guide.md](docs/style-guide.md)) |
 | `test/` | Load and security tests |
-| `.github/workflows/` | CI: chart lint and render, image builds, chart publishing, GitHub releases, Trivy scans, docs lint and link checks |
+| `.github/workflows/` | CI: chart lint and render, image builds, chart publishing, GitHub releases, pull request title and issue checks, Trivy scans, docs lint and link checks |
 
 Nextcloud and ThunderID are pulled in as remote chart dependencies. The `.tgz` files and `Chart.lock` under `charts/opengovmail/` are build output and are not committed.
 
@@ -65,6 +65,7 @@ Running a change end to end needs an amd64 test server. [Run your own build](doc
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): summary`, for example `feat(charts): add Nextcloud Talk with a coturn TURN server` or `docs: document the Helm install`. Keep the body to a line or two.
 - Sign every commit. `main` accepts only signed commits, and "Sign your commits" in [CONTRIBUTING.md](CONTRIBUTING.md) links to how to set it up. Don't turn signing off with `--no-gpg-sign` or `-c commit.gpgsign=false`.
 - Name branches after the issue: `<issue-number>-short-description`.
+- CI checks that the pull request title is a Conventional Commit with an allowed type and scope, and that the description links an issue. The allowed scopes are in [.github/workflows/pull-request.yml](.github/workflows/pull-request.yml).
 - Keep each pull request to one change, fill in [the pull request template](.github/pull_request_template.md) and link the issue with `Closes #<number>`.
 - Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for any change users would notice. The changelog follows Keep a Changelog.
 
