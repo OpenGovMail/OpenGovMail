@@ -601,7 +601,7 @@ nextcloudDeps:
     password: ""
     image:
       repository: postgres
-      tag: "16-alpine"
+      tag: "19-alpine"
       pullPolicy: IfNotPresent
     persistence:
       storageClass: ""
