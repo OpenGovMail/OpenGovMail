@@ -103,13 +103,12 @@ postfix:
 # find the IMAP and SMTP settings from an email address alone. The responses
 # are static per domain, so they are rendered into an nginx ConfigMap and run
 # on the stock unprivileged nginx image; there is no OpenGovMail image for
-# this. Needs DNS for autoconfig.<domain> and autodiscover.<domain> (and the
-# /.well-known path on the primary domain). The Ingress derives its hosts from
-# the domains below, uses class traefik with the websecure entrypoint when
-# global.tls is on (web otherwise), and gets per-domain certificates from
-# cert-manager through the global.tls.issuer cluster issuer. Off by default so
-# an upgrade does not request certificates for hostnames with no DNS records
-# yet.
+# this. Needs DNS for autoconfig.<domain> and autodiscover.<domain>. The
+# Ingress derives its hosts from the domains below, uses class traefik with
+# the websecure entrypoint when global.tls is on (web otherwise), and gets
+# per-domain certificates from cert-manager through the global.tls.issuer
+# cluster issuer. Off by default so an upgrade does not request certificates
+# for hostnames with no DNS records yet.
 autodiscover:
   enabled: false
   image:

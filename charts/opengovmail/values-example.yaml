@@ -81,6 +81,6 @@ tuwunel:
 
 # Email client autodiscovery: Thunderbird and Outlook find the IMAP and SMTP
 # settings from an email address alone. Needs DNS for autoconfig.example.com
-# and autodiscover.example.com, and the /.well-known path on example.com.
+# and autodiscover.example.com.
 autodiscover:
   enabled: true
