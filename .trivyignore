@@ -19,3 +19,10 @@ KSV-0024 exp:2027-06-01
 # Raven Secret. This skips KSV-0109 for every ConfigMap, so check new ConfigMaps
 # for secrets in review. See #484.
 KSV-0109 exp:2027-06-01
+
+# The smtp image has no USER, so Postfix starts as root. Postfix can't run any
+# other way: its master and postfix commands exit with "reserved for the superuser"
+# unless they start as root, and they then run their daemons as the postfix user,
+# mostly in a chroot. The chart drops every capability Postfix doesn't need
+# instead. See #485.
+DS-0002 exp:2027-06-01
