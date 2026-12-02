@@ -1,0 +1,177 @@
+{{- if .Values.backup.enabled }}
+{{- /*
+Scheduled backups. Each run:
+
+  1. Opens the restic repository, or initializes it on the first run.
+  2. Writes a record of the run to /backup, then runs every step-*.sh script in
+     the ConfigMap, in name order. Each step copies one component's data into
+     /backup/<component>. The component steps come in later changes; until then
+     a snapshot holds only the record.
+  3. Sends /backup as one snapshot, so the copies that go together (a database
+     and the bucket it points to) are always in the same snapshot.
+  4. Prunes old snapshots by backup.retention.
+
+Any failing command fails the Job, and the log says which part failed.
+
+Snapshots use the release name as their host. restic would otherwise record the
+pod name, which changes every run, and retention groups snapshots by host.
+*/}}
+{{- $b := .Values.backup }}
+{{- $repository := required "backup.repository is required when backup.enabled is true, such as s3:https://s3.example.com/opengovmail-backups" $b.repository }}
+{{- $secret := required "backup.existingSecret is required when backup.enabled is true: the name of a Secret with RESTIC_PASSWORD, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY" $b.existingSecret }}
+{{- range $k := list "daily" "weekly" "monthly" }}
+  {{- $v := index ($b.retention | default dict) $k }}
+  {{- if or (not (or (kindIs "int64" $v) (kindIs "float64" $v))) (lt (float64 $v) 0.0) (ne (float64 $v) (float64 (int $v))) }}
+    {{- fail (printf "backup.retention.%s must be a whole number of snapshots, 0 or more, not %v" $k $v) }}
+  {{- end }}
+{{- end }}
+{{- if not (or $b.retention.daily $b.retention.weekly $b.retention.monthly) }}
+  {{- fail "backup.retention must keep at least one snapshot: set daily, weekly or monthly above 0" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-backup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+data:
+  backup.sh: |
+    #!/bin/sh
+    set -eu
+
+    log() { echo "backup: $*"; }
+    fail() { echo "backup: FAILED: $*" >&2; exit 1; }
+
+    log "opening repository $RESTIC_REPOSITORY"
+    rc=0
+    restic cat config > /dev/null || rc=$?
+    case $rc in
+      0) log "repository is ready" ;;
+      10)
+        log "repository does not exist, initializing it"
+        restic init || fail "could not initialize the repository. Check backup.repository and the S3 access keys."
+        ;;
+      12) fail "wrong RESTIC_PASSWORD for this repository" ;;
+      *) fail "could not open the repository (restic exit code $rc). Check backup.repository, the S3 access keys and the network." ;;
+    esac
+
+    cat > /backup/opengovmail-backup.txt <<RECORD
+    release: $RELEASE
+    namespace: $NAMESPACE
+    chart: $CHART_VERSION
+    started: $(date -u +%Y-%m-%dT%H:%M:%SZ)
+    RECORD
+
+    for step in /scripts/step-*.sh; do
+      [ -e "$step" ] || continue
+      name=$(basename "$step" .sh)
+      log "running $name"
+      sh "$step" /backup || fail "$name"
+    done
+
+    log "sending the snapshot"
+    restic backup --host "$RELEASE" --tag opengovmail /backup || fail "restic backup"
+
+    log "pruning old snapshots"
+    restic forget --host "$RELEASE" --tag opengovmail --prune \
+      --keep-daily "$KEEP_DAILY" --keep-weekly "$KEEP_WEEKLY" --keep-monthly "$KEEP_MONTHLY" \
+      || fail "restic forget --prune"
+
+    log "done"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Release.Name }}-backup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ $b.schedule | quote }}
+  {{- with $b.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  # A run that is still going when the next one is due finishes first. Two runs
+  # at once would both write to the repository and fight over its lock.
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        {{- include "opengovmail.labels" . | nindent 8 }}
+        app.kubernetes.io/component: backup
+    spec:
+      # A failed run stays failed, with its log, instead of retrying against a
+      # repository that may be locked or half written. The next run starts clean.
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            {{- include "opengovmail.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: backup
+              image: "{{ $b.image.repository }}:{{ $b.image.tag }}"
+              imagePullPolicy: {{ $b.image.pullPolicy }}
+              command: ["/bin/sh", "/scripts/backup.sh"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                # restic writes only its cache to /tmp and the copies to /backup.
+                readOnlyRootFilesystem: true
+              envFrom:
+                - secretRef:
+                    name: {{ $secret }}
+              env:
+                - name: RESTIC_REPOSITORY
+                  value: {{ $repository | quote }}
+                - name: RESTIC_CACHE_DIR
+                  value: /tmp/restic-cache
+                - name: HOME
+                  value: /tmp
+                - name: RELEASE
+                  value: {{ .Release.Name | quote }}
+                - name: NAMESPACE
+                  value: {{ .Release.Namespace | quote }}
+                - name: CHART_VERSION
+                  value: {{ .Chart.Version | quote }}
+                - name: KEEP_DAILY
+                  value: {{ $b.retention.daily | quote }}
+                - name: KEEP_WEEKLY
+                  value: {{ $b.retention.weekly | quote }}
+                - name: KEEP_MONTHLY
+                  value: {{ $b.retention.monthly | quote }}
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: scripts
+              configMap:
+                name: {{ .Release.Name }}-backup
+            - name: backup
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}
+{{- end }}
