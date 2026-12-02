@@ -30,7 +30,7 @@ Give secrets on the command line. Do not put them in the values file. Read [Secr
 
 | Field | Description | Example |
 |---|---|---|
-| `autodiscover.enabled` | Run the autodiscovery Deployment, Service, Ingress and certificates. | `true` |
+| `autodiscover.enabled` | Run the autodiscovery Deployment, Service, Ingress and certificates. | `false` |
 | `autodiscover.domains` | Domains to answer for. Empty answers for `global.domain`; a list replaces that entry. All domains point at `global.mailHostname` or `mail.<domain>`. | `[example.com, example.org]` |
 | `autodiscover.image.repository` | Image that serves the responses. | `nginxinc/nginx-unprivileged` |
 | `autodiscover.image.tag` | Image tag. | `1.30-alpine3.24` |

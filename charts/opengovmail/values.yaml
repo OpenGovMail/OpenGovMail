@@ -104,9 +104,10 @@ postfix:
 # are static per domain, so they are rendered into an nginx ConfigMap and run
 # on the stock unprivileged nginx image; there is no OpenGovMail image for
 # this. Needs DNS for autoconfig.<domain> and autodiscover.<domain> (and the
-# /.well-known path on the primary domain).
+# /.well-known path on the primary domain). Off by default so an upgrade does
+# not request certificates for hostnames with no DNS records yet.
 autodiscover:
-  enabled: true
+  enabled: false
   image:
     repository: nginxinc/nginx-unprivileged
     tag: "1.30-alpine3.24"

@@ -20,7 +20,7 @@ This directory holds the OpenGovMail Helm chart. To install it, follow the [quic
 
 Mail apps can find the IMAP and SMTP settings from the domain. The umbrella chart renders the responses into the `opengovmail-autodiscover-conf` ConfigMap and runs the stock `nginxinc/nginx-unprivileged` image with that configuration, so there is no image of our own to build or release. The Ingress serves `autoconfig.<domain>` and `autodiscover.<domain>`, plus the well-known path on the primary domain (`global.domain`), for every entry in `autodiscover.domains`.
 
-The ConfigMap answers Thunderbird's GET requests and Outlook's Autodiscover POST requests from the same static XML. The Outlook response leaves out `LoginName`, so Outlook fills in the username from the address the user entered. Turn the feature off with `autodiscover.enabled`. [Helm values](../docs/reference/helm-values.md#autodiscovery) lists the other settings.
+The ConfigMap answers Thunderbird's GET requests and Outlook's Autodiscover POST requests from the same static XML. The Outlook response leaves out `LoginName`, so Outlook fills in the username from the address the user entered. It is off by default; turn it on with `autodiscover.enabled=true`. [Helm values](../docs/reference/helm-values.md#autodiscovery) lists the other settings.
 
 ## Adding a service
 

@@ -65,7 +65,7 @@ Do not add the collaboration services to a server with 1 CPU. The pods then requ
 
    Usually, you set the PTR record at your hosting provider.
 
-   The `autoconfig` and `autodiscover` records let mail apps find the server settings. The chart requests certificates for both hostnames.
+   If you set `autodiscover.enabled=true`, add the `autoconfig` and `autodiscover` records so mail apps find the server settings. The chart then requests certificates for both hostnames.
 
 2. If you will add the collaboration services, add an A record for each of their hostnames. [Hostnames and ports](reference/hostnames-and-ports.md) gives the list.
 
