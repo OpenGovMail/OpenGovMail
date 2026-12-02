@@ -55,7 +55,7 @@ Run these steps before you start writing code, not just at the end.
      - `Part of #<number>` when the issue needs several pull requests. Use `Closes` in the last one.
    - Title it as a Conventional Commit, with a type and scope from [.github/workflows/pull-request.yml](../../../.github/workflows/pull-request.yml). The Pull Request check fails on a title it can't parse or a description with no linked issue.
    - Keep the pull request to the one change the issue describes. Unrelated fixes get their own issue and pull request.
-   - Add an entry under `[Unreleased]` in `CHANGELOG.md` if users will notice the change.
+   - Don't edit `CHANGELOG.md`. The maintainer who prepares the release writes the entries from the merged pull requests, so describe what users will notice in the pull request description.
 
 8. **Mark it ready for review** when CI passes.
 
