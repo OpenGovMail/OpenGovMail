@@ -75,7 +75,8 @@ global:
     enabled: true
     # Staging by default so a first install cannot burn the Let's Encrypt
     # production duplicate-certificate limit (5/week per identical name set, and
-    # this chart issues two Certificates per install) while DNS and the HTTP-01
+    # this chart issues two Certificates per install, plus two per
+    # `autodiscover.domains` entry) while DNS and the HTTP-01
     # path are still being validated. Switch once `kubectl get certificate -n <ns>`
     # shows READY=True:
     #   --set global.tls.issuer=le-prod
@@ -97,6 +98,36 @@ opendkim:
 
 postfix:
   enabled: true
+
+# Serves Thunderbird autoconfig and Outlook Autodiscover so mail clients can
+# find the IMAP and SMTP settings from an email address alone. The responses
+# are static per domain, so they are rendered into an nginx ConfigMap and run
+# on the stock unprivileged nginx image; there is no OpenGovMail image for
+# this. Needs DNS for autoconfig.<domain> and autodiscover.<domain> (and the
+# /.well-known path on <domain>).
+autodiscover:
+  enabled: true
+  image:
+    repository: nginxinc/nginx-unprivileged
+    tag: "1.30-alpine3.24"
+    pullPolicy: IfNotPresent
+  # Domains served. Empty derives a single entry from global.domain. Extra
+  # entries serve additional domains; all point at the same mail host.
+  domains: []
+  ingress:
+    enabled: true
+    className: traefik
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    # Empty serves [autoconfig.<domain>, autodiscover.<domain>] plus a
+    # /.well-known/autoconfig/... path rule on <domain> itself.
+    hosts: []
+    tls:
+      enabled: true
+      # Empty derives <host-with-dashes>-tls from the Certificates
+      # autodiscover-certificates.yaml mints. Set to a list matching hosts
+      # order when reusing externally managed Secrets.
+      secretNames: []
 
 unbound:
   enabled: false
