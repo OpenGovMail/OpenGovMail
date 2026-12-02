@@ -10,6 +10,10 @@
 {{- end }}
 {{- end }}
 {{- $secretNames := .Values.autodiscover.ingress.tls.secretNames | default (list) }}
+{{- $adAnnotations := .Values.autodiscover.ingress.annotations | default dict }}
+{{- if not $adAnnotations }}
+{{- $adAnnotations = dict "traefik.ingress.kubernetes.io/router.entrypoints" (ternary "websecure" "web" (and .Values.autodiscover.ingress.tls.enabled .Values.global.tls.enabled)) }}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -18,7 +22,7 @@ metadata:
   labels:
     {{- include "opengovmail.labels" . | nindent 4 }}
     app.kubernetes.io/component: autodiscover
-  {{- with .Values.autodiscover.ingress.annotations }}
+  {{- with $adAnnotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}

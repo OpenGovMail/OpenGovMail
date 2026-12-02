@@ -69,13 +69,15 @@ Do not add the collaboration services to a server with 1 CPU. The pods then requ
 
 2. If you will add the collaboration services, add an A record for each of their hostnames. [Hostnames and ports](reference/hostnames-and-ports.md) gives the list.
 
-   Mail apps that support RFC 6186 can also use SRV records. These are optional:
+   Mail apps can also find the server through SRV records. These are optional:
 
    | Type | Name | Value |
    |---|---|---|
    | SRV | _imaps._tcp | 0 1 993 mail.example.com |
    | SRV | _submission._tcp | 0 1 587 mail.example.com |
-   | SRV | _autodiscover._tcp | 0 1 443 mail.example.com |
+   | SRV | _autodiscover._tcp | 0 1 443 autodiscover.example.com |
+
+   The first two follow RFC 6186. Outlook also uses `_autodiscover._tcp`, which is not part of that RFC.
 
 You add the DKIM record in Step 7, after the installation. OpenDKIM makes the key when it starts for the first time.
 

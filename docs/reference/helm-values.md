@@ -31,12 +31,17 @@ Give secrets on the command line. Do not put them in the values file. Read [Secr
 | Field | Description | Example |
 |---|---|---|
 | `autodiscover.enabled` | Run the autodiscovery Deployment, Service, Ingress and certificates. | `true` |
-| `autodiscover.domains` | Domains to answer for. Empty answers for `global.domain`. All domains point at `global.mailHostname` or `mail.<domain>`. | `[example.com, example.org]` |
+| `autodiscover.domains` | Domains to answer for. Empty answers for `global.domain`; a list replaces that entry. All domains point at `global.mailHostname` or `mail.<domain>`. | `[example.com, example.org]` |
+| `autodiscover.image.repository` | Image that serves the responses. | `nginxinc/nginx-unprivileged` |
+| `autodiscover.image.tag` | Image tag. | `1.30-alpine3.24` |
+| `autodiscover.image.pullPolicy` | Image pull policy. | `IfNotPresent` |
+| `autodiscover.resources` | Resource requests and limits for the container. | `{requests: {cpu: 10m, memory: 16Mi}}` |
 | `autodiscover.ingress.enabled` | Create the Ingress for the autoconfig and autodiscover hostnames. | `true` |
 | `autodiscover.ingress.className` | Ingress class. | `traefik` |
+| `autodiscover.ingress.annotations` | Ingress annotations. Empty derives `traefik.ingress.kubernetes.io/router.entrypoints: websecure` when TLS is on and `web` otherwise. | `{}` |
 | `autodiscover.ingress.hosts` | Hostnames to route. Empty routes `autoconfig.<domain>` and `autodiscover.<domain>` for each domain, plus the well-known path on `global.domain`. Explicit entries must be those hostnames; add the domain to `autodiscover.domains` instead. | `[]` |
 | `autodiscover.ingress.tls.enabled` | Request certificates and serve HTTPS. Only takes effect when `global.tls.enabled` is true. | `true` |
-| `autodiscover.ingress.tls.secretNames` | Existing TLS Secrets, in Ingress host order. Empty uses `<hostname-with-dashes>-tls`. | `[]` |
+| `autodiscover.ingress.tls.secretNames` | Existing TLS Secrets, in Ingress host order. Empty uses `<hostname-with-dashes>-tls` and the chart mints the Certificates; set it to use certificates from elsewhere. | `[]` |
 
 ## Spam filtering
 
