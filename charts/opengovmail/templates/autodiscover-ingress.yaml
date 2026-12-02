@@ -1,19 +1,7 @@
-{{- if and .Values.autodiscover.enabled .Values.autodiscover.ingress.enabled }}
+{{- if .Values.autodiscover.enabled }}
 {{- $domains := .Values.autodiscover.domains | default (list (include "opengovmail.domain" .)) }}
 {{- $apex := include "opengovmail.domain" . }}
-{{- $hosts := .Values.autodiscover.ingress.hosts }}
-{{- if not $hosts }}
-{{- $hosts = list }}
-{{- range $domains }}
-{{- $hosts = append $hosts (printf "autoconfig.%s" .) }}
-{{- $hosts = append $hosts (printf "autodiscover.%s" .) }}
-{{- end }}
-{{- end }}
-{{- $secretNames := .Values.autodiscover.ingress.tls.secretNames | default (list) }}
-{{- $adAnnotations := .Values.autodiscover.ingress.annotations | default dict }}
-{{- if not $adAnnotations }}
-{{- $adAnnotations = dict "traefik.ingress.kubernetes.io/router.entrypoints" (ternary "websecure" "web" (and .Values.autodiscover.ingress.tls.enabled .Values.global.tls.enabled)) }}
-{{- end }}
+{{- $tls := .Values.global.tls.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -22,17 +10,26 @@ metadata:
   labels:
     {{- include "opengovmail.labels" . | nindent 4 }}
     app.kubernetes.io/component: autodiscover
-  {{- with $adAnnotations }}
   annotations:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
+    traefik.ingress.kubernetes.io/router.entrypoints: {{ ternary "websecure" "web" $tls }}
+    {{- if and $tls .Values.global.tls.issuer }}
+    cert-manager.io/cluster-issuer: {{ .Values.global.tls.issuer }}
+    {{- end }}
 spec:
-  {{- with .Values.autodiscover.ingress.className }}
-  ingressClassName: {{ . }}
-  {{- end }}
+  ingressClassName: traefik
   rules:
-    {{- range $hosts }}
-    - host: {{ . }}
+    {{- range $domains }}
+    - host: autoconfig.{{ . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: opengovmail-autodiscover
+                port:
+                  name: http
+    - host: autodiscover.{{ . }}
       http:
         paths:
           - path: /
@@ -43,8 +40,9 @@ spec:
                 port:
                   name: http
     {{- end }}
-    # Thunderbird also asks the primary domain's /.well-known path. Its
-    # certificate comes from certificate.yaml, so it is not per-domain.
+    # Thunderbird also asks the primary domain's /.well-known path. That
+    # hostname is covered by the chart's main certificate (certificate.yaml),
+    # so it needs no autodiscover TLS entry below.
     - host: {{ $apex }}
       http:
         paths:
@@ -55,12 +53,15 @@ spec:
                 name: opengovmail-autodiscover
                 port:
                   name: http
-  {{- if and .Values.autodiscover.ingress.tls.enabled .Values.global.tls.enabled }}
+  {{- if $tls }}
   tls:
-    {{- range $i, $host := append $hosts $apex }}
-    - hosts:
-        - {{ $host }}
-      secretName: {{ if lt $i (len $secretNames) }}{{ index $secretNames $i }}{{ else }}{{ $host | replace "." "-" }}-tls{{ end }}
+    # One entry per domain covering both hostnames, so each domain gets one
+    # certificate. cert-manager mints them from the cluster-issuer annotation.
+    {{- range $domains }}
+    - secretName: autodiscover-{{ . | replace "." "-" }}-tls
+      hosts:
+        - autoconfig.{{ . }}
+        - autodiscover.{{ . }}
     {{- end }}
   {{- end }}
 {{- end }}

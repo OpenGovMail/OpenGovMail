@@ -75,7 +75,7 @@ global:
     enabled: true
     # Staging by default so a first install cannot burn the Let's Encrypt
     # production duplicate-certificate limit (5/week per identical name set, and
-    # this chart issues two Certificates per install, plus two per
+    # this chart issues two Certificates per install, plus one per
     # `autodiscover.domains` entry) while DNS and the HTTP-01
     # path are still being validated. Switch once `kubectl get certificate -n <ns>`
     # shows READY=True:
@@ -104,8 +104,12 @@ postfix:
 # are static per domain, so they are rendered into an nginx ConfigMap and run
 # on the stock unprivileged nginx image; there is no OpenGovMail image for
 # this. Needs DNS for autoconfig.<domain> and autodiscover.<domain> (and the
-# /.well-known path on the primary domain). Off by default so an upgrade does
-# not request certificates for hostnames with no DNS records yet.
+# /.well-known path on the primary domain). The Ingress derives its hosts from
+# the domains below, uses class traefik with the websecure entrypoint when
+# global.tls is on (web otherwise), and gets per-domain certificates from
+# cert-manager through the global.tls.issuer cluster issuer. Off by default so
+# an upgrade does not request certificates for hostnames with no DNS records
+# yet.
 autodiscover:
   enabled: false
   image:
@@ -122,25 +126,6 @@ autodiscover:
   # replaces that entry; extra entries serve additional domains, and all
   # domains point at the same mail host.
   domains: []
-  ingress:
-    enabled: true
-    className: traefik
-    # Empty derives a Traefik entrypoint annotation: websecure when TLS is on,
-    # web otherwise.
-    annotations: {}
-    # Empty serves [autoconfig.<domain>, autodiscover.<domain>] plus a
-    # /.well-known/autoconfig/... path rule on the primary domain. Set explicit
-    # hosts to narrow the Ingress to a subset of those names; anything else is
-    # rejected because the ConfigMap and certificates do not cover it.
-    hosts: []
-    tls:
-      # Only takes effect when global.tls.enabled is true.
-      enabled: true
-      # Empty derives <host-with-dashes>-tls from the Certificates
-      # autodiscover-certificates.yaml mints. Set to a list in Ingress host
-      # order (autoconfig and autodiscover hosts, then the primary domain)
-      # when reusing externally managed Secrets; the chart then mints none.
-      secretNames: []
 
 unbound:
   enabled: false

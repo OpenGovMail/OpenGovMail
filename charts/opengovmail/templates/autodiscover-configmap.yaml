@@ -1,6 +1,7 @@
 {{- if .Values.autodiscover.enabled }}
 {{- $mailHost := .Values.global.mailHostname | default (printf "mail.%s" (include "opengovmail.domain" .)) }}
-{{- $domains := .Values.autodiscover.domains | default (list (include "opengovmail.domain" .)) }}
+{{- $apex := include "opengovmail.domain" . }}
+{{- $domains := .Values.autodiscover.domains | default (list $apex) }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -11,40 +12,22 @@ metadata:
 data:
   # nginx `return` answers GET and POST, so the Outlook POX request works
   # without reading the body. The XML stays single-line: nginx cannot parse
-  # a quoted string that spans lines.
+  # a quoted string that spans lines. One server answers every hostname the
+  # Ingress routes: only the Ingress decides which hosts are served.
   default.conf: |
-    {{- range $domains }}
-    {{- $d := . }}
-    # Thunderbird asks autoconfig.<domain> and <domain>/.well-known for the
-    # same document. The username stays the client-substituted placeholder,
-    # so one document serves every user of the domain.
     server {
       listen 8080;
-      server_name autoconfig.{{ $d }} {{ $d }};
       default_type application/xml;
-      location = /mail/config-v1.1.xml {
-        return 200 '<?xml version="1.0" encoding="UTF-8"?><clientConfig version="1.1"><emailProvider id="{{ $d }}"><domain>{{ $d }}</domain><displayName>{{ $d }}</displayName><displayShortName>{{ $d }}</displayShortName><incomingServer type="imap"><hostname>{{ $mailHost }}</hostname><port>993</port><socketType>SSL</socketType><authentication>password-cleartext</authentication><username>%EMAILADDRESS%</username></incomingServer><outgoingServer type="smtp"><hostname>{{ $mailHost }}</hostname><port>587</port><socketType>STARTTLS</socketType><authentication>password-cleartext</authentication><username>%EMAILADDRESS%</username></outgoingServer></emailProvider></clientConfig>';
+      # Thunderbird asks autoconfig.<domain> and <domain>/.well-known for the
+      # same document. The username stays the client-substituted placeholder,
+      # so one document serves every user of every domain.
+      location ~ ^/(\.well-known/autoconfig/)?mail/config-v1\.1\.xml$ {
+        return 200 '<?xml version="1.0" encoding="UTF-8"?><clientConfig version="1.1"><emailProvider id="{{ $apex }}">{{ range $domains }}<domain>{{ . }}</domain>{{ end }}<displayName>{{ $apex }}</displayName><displayShortName>{{ $apex }}</displayShortName><incomingServer type="imap"><hostname>{{ $mailHost }}</hostname><port>993</port><socketType>SSL</socketType><authentication>password-cleartext</authentication><username>%EMAILADDRESS%</username></incomingServer><outgoingServer type="smtp"><hostname>{{ $mailHost }}</hostname><port>587</port><socketType>STARTTLS</socketType><authentication>password-cleartext</authentication><username>%EMAILADDRESS%</username></outgoingServer></emailProvider></clientConfig>';
       }
-      location = /.well-known/autoconfig/mail/config-v1.1.xml {
-        return 200 '<?xml version="1.0" encoding="UTF-8"?><clientConfig version="1.1"><emailProvider id="{{ $d }}"><domain>{{ $d }}</domain><displayName>{{ $d }}</displayName><displayShortName>{{ $d }}</displayShortName><incomingServer type="imap"><hostname>{{ $mailHost }}</hostname><port>993</port><socketType>SSL</socketType><authentication>password-cleartext</authentication><username>%EMAILADDRESS%</username></incomingServer><outgoingServer type="smtp"><hostname>{{ $mailHost }}</hostname><port>587</port><socketType>STARTTLS</socketType><authentication>password-cleartext</authentication><username>%EMAILADDRESS%</username></outgoingServer></emailProvider></clientConfig>';
-      }
-    }
-    # Outlook POX Autodiscover. The login-name element is omitted: clients
-    # fall back to the address the user entered. The regex keeps the
-    # capitalized path that pre-2019 Outlook posts to.
-    server {
-      listen 8080;
-      server_name autodiscover.{{ $d }};
-      default_type application/xml;
-      location ~* ^/[Aa]utodiscover/[Aa]utodiscover\.xml$ {
+      # Outlook POX Autodiscover. The login-name element is omitted: clients
+      # fall back to the address the user entered.
+      location ~* ^/autodiscover/autodiscover\.xml$ {
         return 200 '<?xml version="1.0" encoding="utf-8"?><Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/responseschema/2006"><Response xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a"><Account><AccountType>email</AccountType><Action>settings</Action><Protocol><Type>IMAP</Type><Server>{{ $mailHost }}</Server><Port>993</Port><DomainRequired>off</DomainRequired><SPA>off</SPA><SSL>on</SSL><Encryption>SSL</Encryption><AuthRequired>on</AuthRequired></Protocol><Protocol><Type>SMTP</Type><Server>{{ $mailHost }}</Server><Port>587</Port><DomainRequired>off</DomainRequired><SPA>off</SPA><SSL>off</SSL><Encryption>TLS</Encryption><AuthRequired>on</AuthRequired></Protocol></Account></Response></Autodiscover>';
       }
-    }
-    {{- end }}
-    # Anything else is not a domain this install serves.
-    server {
-      listen 8080 default_server;
-      server_name _;
-      return 404;
     }
 {{- end }}
