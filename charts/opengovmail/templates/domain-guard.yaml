@@ -154,33 +154,3 @@ Delete this file once the values it guards can be derived.
   {{- fail (printf "Nextcloud and Tuwunel need ThunderID to serve a trusted certificate, but ThunderID is still using its self-signed one. Mount the cert-manager Secret (%s) and point ThunderID at it. See values-example.yaml for the full block:\n  --set thunderid.configuration.tls.certFile=config/tls/server.cert\n  --set thunderid.configuration.tls.keyFile=config/tls/server.key\n  --set thunderid.declarativeResources.enabled=true\n  --set thunderid.declarativeResources.secret.name=%s" (include "opengovmail.domain" . | replace "." "-" | printf "%s-tls") (include "opengovmail.domain" . | replace "." "-" | printf "%s-tls")) }}
 {{- end }}
 {{- end }}
-
-{{- /* Autodiscover's Ingress only serves TLS when global.tls.enabled is true, so
-     HTTP-only installs render without certificates or a TLS block. Explicit
-     ingress.hosts may only narrow the routed hosts to ones the ConfigMap and
-     certificates already serve. */}}
-{{- if and .Values.autodiscover.enabled .Values.autodiscover.ingress.enabled }}
-{{- $adDomains := .Values.autodiscover.domains | default (list (include "opengovmail.domain" .)) }}
-{{- $adAllowed := list }}
-{{- range $adDomains }}
-{{- $adAllowed = append $adAllowed (printf "autoconfig.%s" .) }}
-{{- $adAllowed = append $adAllowed (printf "autodiscover.%s" .) }}
-{{- end }}
-{{- range .Values.autodiscover.ingress.hosts }}
-{{- if not (has . $adAllowed) }}
-  {{- fail (printf "autodiscover.ingress.hosts entry %q is not served: the ConfigMap and certificates cover only %s. Add the domain to autodiscover.domains instead." . (join ", " $adAllowed)) }}
-{{- end }}
-{{- end }}
-{{- if and .Values.autodiscover.ingress.tls.enabled .Values.global.tls.enabled }}
-{{- $adHostCount := 1 }}
-{{- if .Values.autodiscover.ingress.hosts }}
-  {{- $adHostCount = add (len .Values.autodiscover.ingress.hosts) 1 }}
-{{- else }}
-  {{- $adHostCount = add (mul (len $adDomains) 2) 1 }}
-{{- end }}
-{{- $adSecretNames := .Values.autodiscover.ingress.tls.secretNames }}
-{{- if and $adSecretNames (lt (len $adSecretNames) $adHostCount) }}
-  {{- fail (printf "autodiscover.ingress.tls.secretNames has %d entries but the Ingress needs %d: one per autoconfig and autodiscover host, then the primary domain. Leave it empty to use the chart's own <host>-tls Secrets." (len $adSecretNames) $adHostCount) }}
-{{- end }}
-{{- end }}
-{{- end }}

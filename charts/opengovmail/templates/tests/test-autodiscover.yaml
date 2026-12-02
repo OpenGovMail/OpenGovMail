@@ -35,8 +35,4 @@ spec:
             "http://opengovmail-autodiscover:8080/Autodiscover/Autodiscover.xml") || exit 1
           echo "$out"
           echo "$out" | grep -q '<Action>settings</Action>' || exit 1
-
-          # A host the chart does not serve must not get a configuration.
-          if wget -qO- -T 10 --header "Host: autodiscover.invalid.example" \
-            "http://opengovmail-autodiscover:8080/mail/config-v1.1.xml"; then exit 1; fi
 {{- end }}

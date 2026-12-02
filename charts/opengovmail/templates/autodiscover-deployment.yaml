@@ -50,8 +50,8 @@ spec:
               drop: ["ALL"]
           resources:
             {{- toYaml .Values.autodiscover.resources | nindent 12 }}
-          # tcpSocket probes avoid sending a Host header: the HTTP paths only
-          # answer for configured domains, and the catch-all returns 404.
+          # tcpSocket probes only open the port: they send no HTTP request,
+          # so they pass without a Host header.
           readinessProbe:
             tcpSocket:
               port: http
