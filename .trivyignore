@@ -13,6 +13,13 @@
 # that any new hostPort is intended too. See #486.
 KSV-0024 exp:2027-06-01
 
+# A ConfigMap holds a secret. Trivy matches on the key name, and ThunderID's chart
+# always writes the key direct_auth_secret into its config-map.yaml. The value is
+# only the {{.DIRECT_AUTH_SECRET}} placeholder, which ThunderID fills from the
+# Raven Secret. This skips KSV-0109 for every ConfigMap, so check new ConfigMaps
+# for secrets in review. See #484.
+KSV-0109 exp:2027-06-01
+
 # The smtp image has no USER, so Postfix starts as root. Postfix can't run any
 # other way: its master and postfix commands exit with "reserved for the superuser"
 # unless they start as root, and they then run their daemons as the postfix user,

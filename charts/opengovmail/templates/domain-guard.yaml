@@ -39,20 +39,34 @@ Delete this file once the values it guards can be derived.
   {{- fail (printf "thunderid.configuration.gateClient.hostname (%s) does not match global.domain (%s). Fix with:\n  --set thunderid.configuration.gateClient.hostname=%s" $gateHost $domain $domain) }}
 {{- end }}
 
-{{- /* The Direct Auth Secret gates the password-check endpoint raven calls. It has to
-     be written twice — once for ThunderID's own config file, once for the Secret raven
-     reads — because Helm cannot template a values file, and the subchart takes this
-     value literally. Diverge and every mail login fails with 401, with nothing in the
-     render to hint why.
+{{- /* The Direct Auth Secret gates the password-check endpoint raven calls. ThunderID
+     and raven must agree on it, or every mail login fails with 401, with nothing in
+     the render to hint why.
 
-     Compared against the value raven's Secret actually gets, not the raw global
-     value: on an upgrade that omits the flag, the Secret keeps the value already in
-     the cluster while ThunderID's copy would silently become empty. */}}
+     By default ThunderID's config holds the placeholder {{.DIRECT_AUTH_SECRET}}, which
+     ThunderID fills from an environment variable that thunderid.deployment.secretEnv
+     and thunderid.setup.secretEnv load from raven's Secret. So the secret stays out
+     of ThunderID's ConfigMaps, and both read the one value in raven's Secret.
+
+     A literal value still works, as long as it matches the value raven's Secret
+     actually gets (not the raw global value: on an upgrade that omits the flag, the
+     Secret keeps the value already in the cluster). */}}
 {{- if .Values.raven.enabled }}
+{{- $placeholder := printf "%s.DIRECT_AUTH_SECRET%s" "{{" "}}" }}
 {{- $chartSecret := ((((.Values.thunderid).configuration).server).security).directAuthSecret | default "" }}
 {{- $ravenSecret := include "opengovmail.ravenDirectAuthSecret" . }}
-{{- if ne $chartSecret $ravenSecret }}
-  {{- fail (printf "thunderid.configuration.server.security.directAuthSecret does not match the Direct Auth Secret raven will use. ThunderID and raven must agree on the secret gating the password-check endpoint, or every mail login fails with 401. Pass the same value twice:\n  --set global.ravenIdp.directAuthSecret=$SECRET \\\n  --set thunderid.configuration.server.security.directAuthSecret=$SECRET\nOn an upgrade, reuse the value already in the cluster:\n  kubectl get secret %s -n %s -o jsonpath='{.data.directAuthSecret}' | base64 -d" .Values.global.ravenIdp.secretName .Release.Namespace) }}
+{{- if eq $chartSecret $placeholder }}
+  {{- range $key := list "deployment" "setup" }}
+    {{- $ref := dict }}
+    {{- range ((index ($.Values.thunderid) $key | default dict).secretEnv | default list) }}
+      {{- if and . (eq (.name | default "") "DIRECT_AUTH_SECRET") }}{{- $ref = . }}{{- end }}
+    {{- end }}
+    {{- if or (ne ($ref.secretName | default "") $.Values.global.ravenIdp.secretName) (ne ($ref.secretKey | default "") "directAuthSecret") }}
+      {{- fail (printf "thunderid.%s.secretEnv must map DIRECT_AUTH_SECRET to key directAuthSecret of %s (global.ravenIdp.secretName). ThunderID's config reads the Direct Auth Secret from that variable. See the default in values.yaml." $key $.Values.global.ravenIdp.secretName) }}
+    {{- end }}
+  {{- end }}
+{{- else if ne $chartSecret $ravenSecret }}
+  {{- fail (printf "thunderid.configuration.server.security.directAuthSecret does not match the Direct Auth Secret raven will use, so every mail login would fail with 401. Stop passing it: ThunderID reads the secret from raven's Secret %s. Set only global.ravenIdp.directAuthSecret, and only on a first install." .Values.global.ravenIdp.secretName) }}
 {{- end }}
 {{- end }}
 {{- end }}

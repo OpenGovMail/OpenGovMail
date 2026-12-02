@@ -18,7 +18,7 @@ CI does these checks on each pull request that changes `charts/`. You can do the
 
 ```bash
 CHART=charts/opengovmail
-SECRETS="--set global.ravenIdp.clientSecret=ci --set global.ravenIdp.directAuthSecret=ci --set thunderid.configuration.server.security.directAuthSecret=ci"
+SECRETS="--set global.ravenIdp.clientSecret=ci --set global.ravenIdp.directAuthSecret=ci"
 helm repo add nextcloud https://nextcloud.github.io/helm/
 helm dependency build "$CHART"
 helm lint "$CHART" -f "$CHART/values-example.yaml" $SECRETS

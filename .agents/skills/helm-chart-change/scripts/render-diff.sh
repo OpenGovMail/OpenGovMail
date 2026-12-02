@@ -17,7 +17,6 @@ git rev-parse --verify --quiet "$base^{commit}" >/dev/null || { echo "unknown re
 secrets=(
   --set global.ravenIdp.clientSecret=ci
   --set global.ravenIdp.directAuthSecret=ci
-  --set thunderid.configuration.server.security.directAuthSecret=ci
 )
 
 tmp=$(mktemp -d)

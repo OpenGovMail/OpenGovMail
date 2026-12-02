@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - OpenDKIM, SeaweedFS, Raven, Postfix and ThunderID run with a read-only root filesystem, and the Postfix and Raven pods use the `RuntimeDefault` seccomp profile. What they write goes to their volumes or to new `emptyDir` volumes. Postfix gets a `prepare-dirs` init container that sets up its folders ([#483](https://github.com/OpenGovMail/OpenGovMail/issues/483)).
+- ThunderID reads the direct auth secret from the Raven Secret (`opengovmail-raven-idp`) instead of from its ConfigMap, where anyone who could read ConfigMaps could see it. Set only `global.ravenIdp.directAuthSecret`, and only on a first install. You no longer pass `thunderid.configuration.server.security.directAuthSecret`, on install or on upgrade. Passing the same value as before still works ([#484](https://github.com/OpenGovMail/OpenGovMail/issues/484)).
 - Postfix still starts as root, because Postfix can't run any other way, but root in its container keeps only the capabilities Postfix needs (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID`, `SETGID`, `SYS_CHROOT` and `NET_BIND_SERVICE`), and privilege escalation is off ([#485](https://github.com/OpenGovMail/OpenGovMail/issues/485)).
 
 ### Fixed

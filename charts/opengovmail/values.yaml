@@ -46,13 +46,10 @@ global:
   #   --set global.ravenIdp.clientSecret=$(openssl rand -hex 32)
   #
   # directAuthSecret: MUST be supplied on a first install. It gates ThunderID's
-  # password-check endpoint, and it has to appear as a literal in the vendored
-  # subchart's own values, which Helm cannot template. Set the same value in both
-  # places, or the render fails with a message telling you so:
-  #   --set global.ravenIdp.directAuthSecret=$SECRET \
-  #   --set thunderid.configuration.server.security.directAuthSecret=$SECRET
-  # On upgrades the ThunderID copy must be passed again (raven's copy is reused
-  # from the cluster); templates/domain-guard.yaml fails the render otherwise.
+  # password-check endpoint. Raven and ThunderID both read it from this Secret
+  # (see thunderid.deployment.secretEnv), so it is passed once, and later upgrades
+  # reuse the value already in the cluster:
+  #   --set global.ravenIdp.directAuthSecret=$(openssl rand -hex 32)
   ravenIdp:
     secretName: opengovmail-raven-idp
     clientId: RAVEN_SYSTEM
@@ -195,6 +192,15 @@ thunderid:
   deployment:
     # SQLite is single-writer, so run exactly one pod.
     replicaCount: 1
+    # ThunderID fills the {{.DIRECT_AUTH_SECRET}} placeholder in its config
+    # (configuration.server.security.directAuthSecret below) from this variable,
+    # so the secret stays out of its ConfigMap. secretName must equal
+    # global.ravenIdp.secretName; templates/domain-guard.yaml checks it.
+    secretEnv:
+      - name: DIRECT_AUTH_SECRET
+        secretName: opengovmail-raven-idp
+        secretKey: directAuthSecret
+        optional: false
     securityContext:
       # The database lives on a PVC at /opt/thunderid/database and /tmp is an
       # emptyDir, so nothing writes to the image filesystem.
@@ -240,12 +246,13 @@ thunderid:
     server:
       publicUrl: ""
       # Gates the password-check endpoint raven calls; without it every login gets
-      # 401. Must equal global.ravenIdp.directAuthSecret — templates/domain-guard.yaml
-      # fails the render if they diverge. It cannot be derived from the global
-      # value: Helm does not template values files, and the subchart writes this
-      # straight into its config file.
+      # 401. The subchart writes this straight into its config file, which lives in
+      # a ConfigMap, so it holds a placeholder that ThunderID fills at startup from
+      # the DIRECT_AUTH_SECRET variable (deployment.secretEnv and setup.secretEnv),
+      # which comes from global.ravenIdp.directAuthSecret in raven's Secret.
+      # Leave it as is.
       security:
-        directAuthSecret: ""
+        directAuthSecret: "{{.DIRECT_AUTH_SECRET}}"
     consoleClient:
       # Bootstrap registers the System resource server as localhost, whatever the
       # public URL. Empty derives publicUrl and login fails with invalid_target.
@@ -299,6 +306,12 @@ thunderid:
       - name: RAVEN_CLIENT_SECRET
         secretName: opengovmail-raven-idp
         secretKey: clientSecret
+        optional: false
+      # The setup job loads ThunderID's config too, so it needs the variable that
+      # fills its {{.DIRECT_AUTH_SECRET}} placeholder. See deployment.secretEnv.
+      - name: DIRECT_AUTH_SECRET
+        secretName: opengovmail-raven-idp
+        secretKey: directAuthSecret
         optional: false
     # Structured admin block, replacing the environment-variable workaround. The
     # password comes from the Secret the umbrella creates

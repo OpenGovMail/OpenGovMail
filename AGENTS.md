@@ -30,7 +30,7 @@ Run the same checks as CI ([.github/workflows/helm-chart.yml](.github/workflows/
 
 ```bash
 CHART=charts/opengovmail
-SECRETS="--set global.ravenIdp.clientSecret=ci --set global.ravenIdp.directAuthSecret=ci --set thunderid.configuration.server.security.directAuthSecret=ci"
+SECRETS="--set global.ravenIdp.clientSecret=ci --set global.ravenIdp.directAuthSecret=ci"
 
 helm repo add nextcloud https://nextcloud.github.io/helm/
 helm dependency build "$CHART"
