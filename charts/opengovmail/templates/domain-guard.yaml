@@ -154,3 +154,23 @@ Delete this file once the values it guards can be derived.
   {{- fail (printf "Nextcloud and Tuwunel need ThunderID to serve a trusted certificate, but ThunderID is still using its self-signed one. Mount the cert-manager Secret (%s) and point ThunderID at it. See values-example.yaml for the full block:\n  --set thunderid.configuration.tls.certFile=config/tls/server.cert\n  --set thunderid.configuration.tls.keyFile=config/tls/server.key\n  --set thunderid.declarativeResources.enabled=true\n  --set thunderid.declarativeResources.secret.name=%s" (include "opengovmail.domain" . | replace "." "-" | printf "%s-tls") (include "opengovmail.domain" . | replace "." "-" | printf "%s-tls")) }}
 {{- end }}
 {{- end }}
+
+{{- /* Autodiscover's Ingress reuses cert-manager. Failing here beats an Ingress
+     that points at Secrets nothing issues. HTTP-only installs are valid and
+     render when both switches are off. */}}
+{{- if and .Values.autodiscover.enabled .Values.autodiscover.ingress.enabled .Values.autodiscover.ingress.tls.enabled }}
+{{- if not .Values.global.tls.enabled }}
+  {{- fail "autodiscover.ingress.tls.enabled needs global.tls.enabled: its Ingress reuses cert-manager. Leave autodiscover.ingress.tls.enabled false for HTTP-only installs." }}
+{{- end }}
+{{- $adDomains := .Values.autodiscover.domains | default (list (include "opengovmail.domain" .)) }}
+{{- $adHostCount := 1 }}
+{{- if .Values.autodiscover.ingress.hosts }}
+  {{- $adHostCount = add (len .Values.autodiscover.ingress.hosts) 1 }}
+{{- else }}
+  {{- $adHostCount = add (mul (len $adDomains) 2) 1 }}
+{{- end }}
+{{- $adSecretNames := .Values.autodiscover.ingress.tls.secretNames }}
+{{- if and $adSecretNames (lt (len $adSecretNames) $adHostCount) }}
+  {{- fail (printf "autodiscover.ingress.tls.secretNames has %d entries but the Ingress needs %d: one per autoconfig and autodiscover host, then the primary domain. Leave it empty to use the chart's own <host>-tls Secrets." (len $adSecretNames) $adHostCount) }}
+{{- end }}
+{{- end }}
