@@ -1,0 +1,19 @@
+{{- if .Values.autodiscover.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: opengovmail-autodiscover
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: autodiscover
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+  selector:
+    {{- include "opengovmail.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: autodiscover
+{{- end }}
