@@ -104,23 +104,31 @@ postfix:
 # are static per domain, so they are rendered into an nginx ConfigMap and run
 # on the stock unprivileged nginx image; there is no OpenGovMail image for
 # this. Needs DNS for autoconfig.<domain> and autodiscover.<domain> (and the
-# /.well-known path on <domain>).
+# /.well-known path on the primary domain).
 autodiscover:
   enabled: true
   image:
     repository: nginxinc/nginx-unprivileged
     tag: "1.30-alpine3.24"
     pullPolicy: IfNotPresent
-  # Domains served. Empty derives a single entry from global.domain. Extra
-  # entries serve additional domains; all point at the same mail host.
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 64Mi
+  # Domains served. Empty derives a single entry from global.domain. A list
+  # replaces that entry; extra entries serve additional domains, and all
+  # domains point at the same mail host.
   domains: []
   ingress:
     enabled: true
     className: traefik
-    annotations:
-      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    # Empty derives a Traefik entrypoint annotation: websecure when TLS is on,
+    # web otherwise.
+    annotations: {}
     # Empty serves [autoconfig.<domain>, autodiscover.<domain>] plus a
-    # /.well-known/autoconfig/... path rule on <domain> itself. Set explicit
+    # /.well-known/autoconfig/... path rule on the primary domain. Set explicit
     # hosts to narrow the Ingress to a subset of those names; anything else is
     # rejected because the ConfigMap and certificates do not cover it.
     hosts: []
@@ -130,7 +138,7 @@ autodiscover:
       # Empty derives <host-with-dashes>-tls from the Certificates
       # autodiscover-certificates.yaml mints. Set to a list in Ingress host
       # order (autoconfig and autodiscover hosts, then the primary domain)
-      # when reusing externally managed Secrets.
+      # when reusing externally managed Secrets; the chart then mints none.
       secretNames: []
 
 unbound:

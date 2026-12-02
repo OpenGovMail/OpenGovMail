@@ -1,4 +1,5 @@
 {{- if .Values.autodiscover.enabled }}
+{{- $testDomain := (first (.Values.autodiscover.domains | default (list (include "opengovmail.domain" .)))) }}
 apiVersion: v1
 kind: Pod
 metadata:
@@ -18,22 +19,22 @@ spec:
         - -c
         - |
           # Thunderbird asks the autoconfig host for the client configuration.
-          out=$(wget -qO- -T 10 --header "Host: autoconfig.{{ include "opengovmail.domain" . }}" \
+          out=$(wget -qO- -T 10 --header "Host: autoconfig.{{ $testDomain }}" \
             "http://opengovmail-autodiscover:8080/mail/config-v1.1.xml") || exit 1
           echo "$out"
           echo "$out" | grep -q clientConfig || exit 1
           echo "$out" | grep -q '%EMAILADDRESS%' || exit 1
 
           # Thunderbird also asks the mail domain itself for the well-known path.
-          out=$(wget -qO- -T 10 --header "Host: {{ include "opengovmail.domain" . }}" \
+          out=$(wget -qO- -T 10 --header "Host: {{ $testDomain }}" \
             "http://opengovmail-autodiscover:8080/.well-known/autoconfig/mail/config-v1.1.xml") || exit 1
           echo "$out" | grep -q clientConfig || exit 1
 
           # Outlook POSTs the capitalized path; the location matches either case.
-          out=$(wget -qO- -T 10 --header "Host: autodiscover.{{ include "opengovmail.domain" . }}" \
+          out=$(wget -qO- -T 10 --header "Host: autodiscover.{{ $testDomain }}" \
             "http://opengovmail-autodiscover:8080/Autodiscover/Autodiscover.xml") || exit 1
           echo "$out"
-          echo "$out" | grep -q Response || exit 1
+          echo "$out" | grep -q '<Action>settings</Action>' || exit 1
 
           # A host the chart does not serve must not get a configuration.
           if wget -qO- -T 10 --header "Host: autodiscover.invalid.example" \

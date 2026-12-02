@@ -24,6 +24,7 @@ spec:
         # until kubelet syncs it.
         checksum/config: {{ include (print $.Template.BasePath "/autodiscover-configmap.yaml") . | sha256sum }}
     spec:
+      automountServiceAccountToken: false
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -33,6 +34,8 @@ spec:
         runAsUser: 65532
         runAsGroup: 65532
         fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: autodiscover
           image: "{{ .Values.autodiscover.image.repository }}:{{ .Values.autodiscover.image.tag }}"
@@ -45,6 +48,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.autodiscover.resources | nindent 12 }}
           # tcpSocket probes avoid sending a Host header: the HTTP paths only
           # answer for configured domains, and the catch-all returns 404.
           readinessProbe:

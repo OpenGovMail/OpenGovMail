@@ -1,4 +1,4 @@
-{{- if and .Values.autodiscover.enabled .Values.autodiscover.ingress.enabled .Values.autodiscover.ingress.tls.enabled .Values.global.tls.enabled }}
+{{- if and .Values.autodiscover.enabled .Values.autodiscover.ingress.enabled .Values.autodiscover.ingress.tls.enabled .Values.global.tls.enabled (not .Values.autodiscover.ingress.tls.secretNames) }}
 {{- $domains := .Values.autodiscover.domains | default (list (include "opengovmail.domain" .)) }}
 {{- range $domains }}
 {{- $d := . }}
