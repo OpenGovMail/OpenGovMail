@@ -120,13 +120,17 @@ autodiscover:
     annotations:
       traefik.ingress.kubernetes.io/router.entrypoints: websecure
     # Empty serves [autoconfig.<domain>, autodiscover.<domain>] plus a
-    # /.well-known/autoconfig/... path rule on <domain> itself.
+    # /.well-known/autoconfig/... path rule on <domain> itself. Set explicit
+    # hosts to narrow the Ingress to a subset of those names; anything else is
+    # rejected because the ConfigMap and certificates do not cover it.
     hosts: []
     tls:
+      # Only takes effect when global.tls.enabled is true.
       enabled: true
       # Empty derives <host-with-dashes>-tls from the Certificates
-      # autodiscover-certificates.yaml mints. Set to a list matching hosts
-      # order when reusing externally managed Secrets.
+      # autodiscover-certificates.yaml mints. Set to a list in Ingress host
+      # order (autoconfig and autodiscover hosts, then the primary domain)
+      # when reusing externally managed Secrets.
       secretNames: []
 
 unbound:
