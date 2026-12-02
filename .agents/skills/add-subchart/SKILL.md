@@ -60,7 +60,6 @@ Each OpenGovMail service is a local subchart in `charts/opengovmail/charts/<name
    - `docs/reference/helm-values.md`: the values users set, under the matching section.
    - `docs/concepts/architecture.md`: where the service fits.
    - `docs/reference/hostnames-and-ports.md`: any hostname or port it exposes.
-   - `CHANGELOG.md`: an `Added` entry under `[Unreleased]`.
 
    Use the `write-docs` skill for the pages under `docs/`.
 
@@ -70,4 +69,4 @@ Each OpenGovMail service is a local subchart in `charts/opengovmail/charts/<name
 - [ ] The umbrella `Chart.yaml` lists it with `condition: <name>.enabled`, and `values.yaml` has its section
 - [ ] The image tag is pinned and no secret has a real default
 - [ ] The chart checks pass, and the chart renders with the service both enabled and disabled
-- [ ] The subchart README, `technology-stack.md`, the other docs and `CHANGELOG.md` are updated
+- [ ] The subchart README, `technology-stack.md`, and the other docs are updated, and `CHANGELOG.md` is left for the maintainer
