@@ -31,6 +31,8 @@ You must have these items:
    |---|---|---|
    | A | mail | 12.34.56.78 |
    | A | example.com | 12.34.56.78 |
+   | A | autoconfig | 12.34.56.78 |
+   | A | autodiscover | 12.34.56.78 |
    | MX | example.com | mail.example.com |
    | TXT | example.com | "v=spf1 ip4:12.34.56.78 ~all" |
    | TXT | _dmarc | "v=DMARC1; p=quarantine; rua=mailto:<dmarc@example.com>" |
