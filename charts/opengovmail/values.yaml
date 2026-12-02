@@ -689,3 +689,33 @@ tuwunelDeps:
     resources:
       requests: {cpu: 25m, memory: 32Mi}
       limits: {cpu: 200m, memory: 64Mi}
+
+# Scheduled backups (templates/backup-cronjob.yaml). Off by default. Each run sends
+# an encrypted restic snapshot to S3-compatible storage off the node, then prunes
+# old snapshots. Turning it on needs repository and existingSecret.
+backup:
+  enabled: false
+  # Cron schedule, in the cluster's time zone unless timeZone is set. Daily by default.
+  schedule: "0 3 * * *"
+  # IANA time zone for the schedule, such as Europe/Berlin. Empty uses the cluster's.
+  timeZone: ""
+  # restic repository, such as s3:https://s3.example.com/opengovmail-backups.
+  repository: ""
+  # Name of a Secret you create, with the keys RESTIC_PASSWORD, AWS_ACCESS_KEY_ID
+  # and AWS_SECRET_ACCESS_KEY. Every key is passed to restic as an environment
+  # variable, so other restic settings, such as AWS_DEFAULT_REGION, can go in it too.
+  # No default: the chart never holds the password. Keep a copy of RESTIC_PASSWORD
+  # outside the cluster, because without it nobody can read the backups.
+  existingSecret: ""
+  # Snapshots kept by restic forget --prune after each run.
+  retention:
+    daily: 7
+    weekly: 4
+    monthly: 6
+  image:
+    repository: restic/restic
+    tag: "0.20.0"
+    pullPolicy: IfNotPresent
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
