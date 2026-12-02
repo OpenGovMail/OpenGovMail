@@ -10,6 +10,8 @@ Point each hostname to the server with an A record. cert-manager gets a certific
 |---|---|---|---|
 | `mail.example.com` | `global.mailHostname` (default `mail.<domain>`) | SMTP and IMAP | Always |
 | `example.com` | `global.domain` | ThunderID on port 8090, and Matrix's `/.well-known/matrix/client` | Always |
+| `autoconfig.example.com` | `autodiscover.domains` (default `[<domain>]`) | Thunderbird autoconfig | Autodiscovery |
+| `autodiscover.example.com` | `autodiscover.domains` (default `[<domain>]`) | Outlook Autodiscover | Autodiscovery |
 | Your choice, such as `cloud.example.com` | `nextcloud.nextcloud.host` and `nextcloud.ingress.tls` | Nextcloud, and Talk's TURN server | Nextcloud |
 | Your choice, such as `office.example.com` | `nextcloud.collabora.ingress`, `nextcloud.collabora.collabora.server_name` and `nextcloud.collabora.collabora.aliasgroups` | Collabora. Users never open it directly. | Nextcloud |
 | `matrix.example.com` | `tuwunel.host` | Matrix | Matrix |

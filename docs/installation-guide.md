@@ -56,6 +56,8 @@ Do not add the collaboration services to a server with 1 CPU. The pods then requ
    |---|---|---|
    | A | mail | 12.34.56.78 |
    | A | example.com | 12.34.56.78 |
+   | A | autoconfig | 12.34.56.78 |
+   | A | autodiscover | 12.34.56.78 |
    | MX | example.com | mail.example.com |
    | TXT | example.com | "v=spf1 ip4:12.34.56.78 ~all" |
    | TXT | _dmarc | "v=DMARC1; p=quarantine; rua=mailto:<dmarc@example.com>" |
@@ -63,7 +65,17 @@ Do not add the collaboration services to a server with 1 CPU. The pods then requ
 
    Usually, you set the PTR record at your hosting provider.
 
+   The `autoconfig` and `autodiscover` records let mail apps find the server settings. The chart requests certificates for both hostnames.
+
 2. If you will add the collaboration services, add an A record for each of their hostnames. [Hostnames and ports](reference/hostnames-and-ports.md) gives the list.
+
+   Mail apps that support RFC 6186 can also use SRV records. These are optional:
+
+   | Type | Name | Value |
+   |---|---|---|
+   | SRV | _imaps._tcp | 0 1 993 mail.example.com |
+   | SRV | _submission._tcp | 0 1 587 mail.example.com |
+   | SRV | _autodiscover._tcp | 0 1 443 mail.example.com |
 
 You add the DKIM record in Step 7, after the installation. OpenDKIM makes the key when it starts for the first time.
 

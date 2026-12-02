@@ -26,6 +26,18 @@ Give secrets on the command line. Do not put them in the values file. Read [Secr
 | `raven.organizationUnitDomains` | Mail domains each ThunderID organization unit owns, keyed by its ID, main domain first. Empty gives the bundled `default` unit `global.domain`. Required with an external ThunderID. | `{"<ou-id>": ["example.com"]}` |
 | `raven.persistence.size` | Size of Raven's mailbox volume. | `5Gi` |
 
+## Autodiscovery
+
+| Field | Description | Example |
+|---|---|---|
+| `autodiscover.enabled` | Run the autodiscovery Deployment, Service, Ingress and certificates. | `true` |
+| `autodiscover.domains` | Domains to answer for. Empty answers for `global.domain`. All domains point at `global.mailHostname` or `mail.<domain>`. | `[example.com, example.org]` |
+| `autodiscover.ingress.enabled` | Create the Ingress for the autoconfig and autodiscover hostnames. | `true` |
+| `autodiscover.ingress.className` | Ingress class. | `traefik` |
+| `autodiscover.ingress.hosts` | Hostnames to route. Empty routes `autoconfig.<domain>` and `autodiscover.<domain>` for each domain, plus the well-known path on `global.domain`. | `[]` |
+| `autodiscover.ingress.tls.enabled` | Serve HTTPS and request certificates for the hostnames. Needs `global.tls.enabled`. | `true` |
+| `autodiscover.ingress.tls.secretNames` | Existing TLS Secrets, in host order. Empty uses `<hostname-with-dashes>-tls`. | `[]` |
+
 ## Spam filtering
 
 | Field | Description | Example |
