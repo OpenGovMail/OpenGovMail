@@ -37,6 +37,8 @@ You must have these items:
    | TXT | example.com | "v=spf1 ip4:12.34.56.78 ~all" |
    | TXT | _dmarc | "v=DMARC1; p=quarantine; rua=mailto:<dmarc@example.com>" |
 
+   Add the `autoconfig` and `autodiscover` records only if you set `autodiscover.enabled=true`.
+
 2. Ask your hosting provider to set the PTR record for `12.34.56.78` to `mail.example.com`.
 3. Make sure that the A records show the IP address of your server:
 
