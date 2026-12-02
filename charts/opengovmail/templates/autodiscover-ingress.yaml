@@ -1,0 +1,62 @@
+{{- if and .Values.autodiscover.enabled .Values.autodiscover.ingress.enabled }}
+{{- $domains := .Values.autodiscover.domains | default (list (include "opengovmail.domain" .)) }}
+{{- $apex := include "opengovmail.domain" . }}
+{{- $hosts := .Values.autodiscover.ingress.hosts }}
+{{- if not $hosts }}
+{{- $hosts = list }}
+{{- range $domains }}
+{{- $hosts = append $hosts (printf "autoconfig.%s" .) }}
+{{- $hosts = append $hosts (printf "autodiscover.%s" .) }}
+{{- end }}
+{{- end }}
+{{- $secretNames := .Values.autodiscover.ingress.tls.secretNames | default (list) }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: opengovmail-autodiscover
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: autodiscover
+  {{- with .Values.autodiscover.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.autodiscover.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  rules:
+    {{- range $hosts }}
+    - host: {{ . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: opengovmail-autodiscover
+                port:
+                  name: http
+    {{- end }}
+    # Thunderbird also asks the primary domain's /.well-known path. Its
+    # certificate comes from certificate.yaml, so it is not per-domain.
+    - host: {{ $apex }}
+      http:
+        paths:
+          - path: /.well-known/autoconfig/
+            pathType: Prefix
+            backend:
+              service:
+                name: opengovmail-autodiscover
+                port:
+                  name: http
+  {{- if and .Values.autodiscover.ingress.tls.enabled .Values.global.tls.enabled }}
+  tls:
+    {{- range $i, $host := append $hosts $apex }}
+    - hosts:
+        - {{ $host }}
+      secretName: {{ if lt $i (len $secretNames) }}{{ index $secretNames $i }}{{ else }}{{ $host | replace "." "-" }}-tls{{ end }}
+    {{- end }}
+  {{- end }}
+{{- end }}
