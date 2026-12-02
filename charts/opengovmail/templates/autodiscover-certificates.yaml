@@ -1,0 +1,27 @@
+{{- if and .Values.autodiscover.enabled .Values.autodiscover.ingress.enabled .Values.autodiscover.ingress.tls.enabled .Values.global.tls.enabled }}
+{{- $domains := .Values.autodiscover.domains | default (list (include "opengovmail.domain" .)) }}
+{{- range $domains }}
+{{- $d := . }}
+{{- range $host := list (printf "autoconfig.%s" $d) (printf "autodiscover.%s" $d) }}
+---
+# One certificate per autodiscover hostname, named the same way
+# certificate.yaml names its Secrets so the Ingress can derive the name.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $host | replace "." "-" }}-tls
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" $ | nindent 4 }}
+spec:
+  secretName: {{ $host | replace "." "-" }}-tls
+  issuerRef:
+    name: {{ $.Values.global.tls.issuer }}
+    kind: ClusterIssuer
+  commonName: {{ $host }}
+  dnsNames:
+    - {{ $host }}
+  renewBefore: {{ $.Values.global.tls.renewBefore | default "720h" }}
+{{- end }}
+{{- end }}
+{{- end }}
