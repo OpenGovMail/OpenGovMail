@@ -19,10 +19,14 @@
 | Pointer record | PTR | Reverse DNS: maps the server's IP address back to `mail.<domain>`. Other servers check it before accepting mail. |
 | Provenance | | A record of how an image was built: the source commit, the Dockerfile and the build settings. The CI attaches it to each image. |
 | Raven | | OpenGovMail's mail store. It serves IMAP, takes delivery over LMTP and checks passwords for Postfix. |
+| Recovery point objective | RPO | The most recent data you can afford to lose, as a time. With daily backups it's up to 24 hours. |
+| Recovery time objective | RTO | How long a restore can take before the outage costs too much. You set it for your deployment. |
+| restic | | The backup program OpenGovMail's backup Jobs use. It encrypts each snapshot and sends it to S3-compatible storage. |
 | Simple Authentication and Security Layer | SASL | How Postfix checks a mail app's password before it accepts mail to send. Raven answers the check. |
 | Simple Mail Transfer Protocol | SMTP | The protocol for sending mail between servers (port 25) and from mail apps (port 587). |
 | Sender Policy Framework | SPF | A DNS record listing the IP addresses allowed to send mail for your domain. |
 | Software bill of materials | SBOM | A list of the packages and versions in an image. The CI attaches one to each image. |
+| Snapshot | | One backup run's copy of the data, kept by restic in the backup repository. |
 | ThunderID | | The identity server that holds OpenGovMail's users, groups and organization units. |
 | Traversal Using Relays around NAT | TURN | A relay that lets call media through firewalls and NAT. coturn runs it for Nextcloud Talk. |
 | User type | | A ThunderID definition of the attributes a kind of user has. The default is `Person`. Also called a user schema. |
