@@ -38,8 +38,8 @@ updates:
       base-images:
         update-types: [minor, patch]
 
-  # The remote dependencies in Chart.yaml: Nextcloud and ThunderID. The local
-  # subcharts use file:// and have nothing to update.
+  # The remote dependencies in Chart.yaml (Nextcloud and ThunderID) and the image
+  # tags in values.yaml. The local subcharts use file:// and have nothing to update.
   - package-ecosystem: helm
     directory: /charts/opengovmail
     schedule:
@@ -53,3 +53,9 @@ updates:
     groups:
       charts:
         update-types: [minor, patch]
+    ignore:
+      # Nextcloud's database. A new major version of Postgres can't open the data
+      # an older one created, so the pod crash-loops after helm upgrade. Moving to
+      # one is a planned change with a data migration. See #492.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
