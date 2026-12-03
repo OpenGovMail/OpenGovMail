@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `nextcloudDeps.claims.groups: ouId` puts each Nextcloud user in a group for their ThunderID organization unit ([#504](https://github.com/OpenGovMail/OpenGovMail/issues/504)).
 - `PRIVACY.md`, a privacy and data protection statement, and an acceptable-use section in `SECURITY.md` ([#460](https://github.com/OpenGovMail/OpenGovMail/issues/460)).
 - The CI signs every image it publishes from `main` and from release tags with cosign keyless signing, and attaches an SBOM and full build provenance. [Verify the OpenGovMail images](docs/how-to/verify-images.md) shows how to check them ([#442](https://github.com/OpenGovMail/OpenGovMail/issues/442)).
 - Each release publishes the chart to `oci://ghcr.io/opengovmail/charts/opengovmail`, with the ThunderID and Nextcloud charts in it. The installation, quickstart and upgrade guides install from it with `--version`, so you no longer clone the repository or run `helm dependency build` ([#440](https://github.com/OpenGovMail/OpenGovMail/issues/440)).

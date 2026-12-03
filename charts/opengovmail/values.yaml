@@ -427,6 +427,9 @@ nextcloud:
       - name: OIDC_MAPPING_EMAIL
         valueFrom:
           secretKeyRef: {name: nextcloud-idp, key: mappingEmail, optional: true}
+      - name: OIDC_MAPPING_GROUPS
+        valueFrom:
+          secretKeyRef: {name: nextcloud-idp, key: mappingGroups, optional: true}
       - name: COLLABORA_URL
         valueFrom:
           configMapKeyRef: {name: nextcloud-collabora, key: url, optional: true}
@@ -467,11 +470,11 @@ nextcloud:
           --clientid="$OIDC_CLIENT_ID" \
           --clientsecret="$OIDC_CLIENT_SECRET" \
           --discoveryuri="$OIDC_DISCOVERY" \
-          --scope="openid profile email group" \
+          --scope="openid profile email group ou" \
           --mapping-uid=sub \
           --mapping-display-name="${OIDC_MAPPING_DISPLAY_NAME:-name}" \
           --mapping-email="${OIDC_MAPPING_EMAIL:-email}" \
-          --mapping-groups=groups \
+          --mapping-groups="${OIDC_MAPPING_GROUPS:-groups}" \
           --group-provisioning=1
 
   # Collabora for document editing: its own Deployment and hostname. Set ingress.hosts,
@@ -573,6 +576,9 @@ nextcloudDeps:
     email: email
     # Other profile attributes released to Nextcloud.
     extra: [given_name, family_name]
+    # Where Nextcloud groups come from: groups for ThunderID groups, or ouId for one
+    # group per organization unit, named by the OU's ID.
+    groups: groups
 
   # TURN for Talk calls, so they work behind NAT and strict firewalls. coturn runs on the
   # node's network: open 3478/udp, 3478/tcp and minPort-maxPort/udp on the node's firewall.
