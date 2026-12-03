@@ -2,16 +2,26 @@
 {{- /*
 Scheduled backups. Each run:
 
-  1. Opens the restic repository, or initializes it on the first run.
-  2. Writes a record of the run to /backup, then runs every step-*.sh script in
-     the ConfigMap, in name order. Each step copies one component's data into
-     /backup/<component>. The component steps come in later changes; until then
-     a snapshot holds only the record.
-  3. Sends /backup as one snapshot, so the copies that go together (a database
-     and the bucket it points to) are always in the same snapshot.
+  1. Copies each component's data into /backup/<component>, with one init
+     container per copy. Init containers run one after another, in the order
+     listed, so the databases are copied before the buckets they point to.
+  2. Opens the restic repository, or initializes it on the first run.
+  3. Writes a record of the run, then sends /backup as one snapshot, so the
+     copies that go together (a database and its bucket) are always in the same
+     snapshot.
   4. Prunes old snapshots by backup.retention.
 
-Any failing command fails the Job, and the log says which part failed.
+Any failing copy or command fails the Job, and the log says which part failed.
+
+Mail (backup.mail): Raven's SQLite databases, then the attachments bucket.
+  - raven-data is ReadWriteOnce, so the pod runs on the Raven pod's node (pod
+    affinity) and mounts the volume read-only. With no Raven pod running, the
+    pod stays Pending until backup.timeoutSeconds fails it.
+  - Each database is copied with the SQLite online backup, never as raw files.
+  - Attachments are blobs/<sha256>: content-addressed and never deleted, so a
+    bucket copied after the databases holds every blob they refer to.
+  - The pod has no fsGroup: the kubelet would otherwise change the ownership of
+    every file on Raven's volume to match it.
 
 Snapshots use the release name as their host. restic would otherwise record the
 pod name, which changes every run, and retention groups snapshots by host.
@@ -28,6 +38,25 @@ pod name, which changes every run, and retention groups snapshots by host.
 {{- if not (or $b.retention.daily $b.retention.weekly $b.retention.monthly) }}
   {{- fail "backup.retention must keep at least one snapshot: set daily, weekly or monthly above 0" }}
 {{- end }}
+{{- $mail := and $b.mail.enabled .Values.raven.enabled }}
+{{- $attachments := and $mail (.Values.raven.blobStorage | default dict).enabled }}
+{{- if and $attachments (not .Values.seaweedfs.enabled) }}
+  {{- fail "backup.mail backs up attachments from the bundled SeaweedFS only. With seaweedfs.enabled false, back up your S3 bucket yourself and set backup.mail.enabled to false, or keep SeaweedFS on." }}
+{{- end }}
+{{- /* A disabled subchart's defaults aren't merged into .Values, so read Raven's
+     and SeaweedFS's settings only when the copy that needs them is on. */}}
+{{- $ravenFullname := "" }}
+{{- $ravenDataPath := "" }}
+{{- if $mail }}
+  {{- $ravenFullname = .Values.raven.fullnameOverride | default (printf "%s-raven" .Release.Name) | trunc 63 | trimSuffix "-" }}
+  {{- $ravenDataPath = (.Values.raven.persistence | default dict).mountPath | default "/app/data" }}
+{{- end }}
+{{- $seaweedfsSecret := "" }}
+{{- $s3Endpoint := "" }}
+{{- if $attachments }}
+  {{- $seaweedfsSecret = printf "%s-s3" (.Values.seaweedfs.fullnameOverride | default (printf "%s-seaweedfs" .Release.Name) | trunc 63 | trimSuffix "-") }}
+  {{- $s3Endpoint = .Values.raven.blobStorage.endpoint | default (printf "http://%s:8333" .Values.global.serviceNames.s3) }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -39,6 +68,10 @@ metadata:
 data:
   backup.sh: |
     {{- .Files.Get "files/backup/backup.sh" | nindent 4 }}
+  {{- if $mail }}
+  raven-databases.py: |
+    {{- .Files.Get "files/backup/raven-databases.py" | nindent 4 }}
+  {{- end }}
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -67,6 +100,8 @@ spec:
       # A failed run stays failed, with its log, instead of retrying against a
       # repository that may be locked or half written. The next run starts clean.
       backoffLimit: 0
+      # Includes time spent Pending, such as waiting for the Raven pod's node.
+      activeDeadlineSeconds: {{ $b.timeoutSeconds | int }}
       template:
         metadata:
           labels:
@@ -79,9 +114,91 @@ spec:
             runAsNonRoot: true
             runAsUser: 65534
             runAsGroup: 65534
-            fsGroup: 65534
             seccompProfile:
               type: RuntimeDefault
+          {{- if $mail }}
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: raven
+                      app.kubernetes.io/instance: {{ .Release.Name }}
+          initContainers:
+            - name: raven-databases
+              image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
+              imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
+              command: ["python3", "/scripts/raven-databases.py", "{{ $ravenDataPath }}/databases", "/backup/raven/databases"]
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: raven-data
+                  mountPath: {{ $ravenDataPath }}
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+            {{- if $attachments }}
+            # After the databases, so the copy holds every blob they refer to.
+            - name: attachments
+              image: "{{ $b.rcloneImage.repository }}:{{ $b.rcloneImage.tag }}"
+              imagePullPolicy: {{ $b.rcloneImage.pullPolicy }}
+              command:
+                - /bin/sh
+                - -c
+                - >-
+                  rclone copy "raven:$BUCKET" /backup/attachments/bucket --stats-one-line --stats 60s
+                  && date -u +%Y-%m-%dT%H:%M:%SZ > /backup/attachments/COPIED_AT
+                  && echo "backup: copied the $BUCKET bucket"
+                  || { echo "backup: FAILED: could not copy the $BUCKET bucket from $RCLONE_CONFIG_RAVEN_ENDPOINT" >&2; exit 1; }
+              env:
+                - name: BUCKET
+                  value: {{ .Values.raven.blobStorage.bucket | quote }}
+                - name: RCLONE_CONFIG
+                  value: /tmp/rclone.conf
+                - name: RCLONE_CONFIG_RAVEN_TYPE
+                  value: s3
+                - name: RCLONE_CONFIG_RAVEN_PROVIDER
+                  value: SeaweedFS
+                - name: RCLONE_CONFIG_RAVEN_ENDPOINT
+                  value: {{ $s3Endpoint | quote }}
+                - name: RCLONE_CONFIG_RAVEN_REGION
+                  value: {{ .Values.raven.blobStorage.region | quote }}
+                - name: RCLONE_CONFIG_RAVEN_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $seaweedfsSecret }}
+                      key: accessKey
+                - name: RCLONE_CONFIG_RAVEN_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $seaweedfsSecret }}
+                      key: secretKey
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+            {{- end }}
+          {{- end }}
           containers:
             - name: backup
               image: "{{ $b.image.repository }}:{{ $b.image.tag }}"
@@ -133,4 +250,10 @@ spec:
               emptyDir: {}
             - name: tmp
               emptyDir: {}
+            {{- if $mail }}
+            - name: raven-data
+              persistentVolumeClaim:
+                claimName: {{ $ravenFullname }}-data
+                readOnly: true
+            {{- end }}
 {{- end }}
