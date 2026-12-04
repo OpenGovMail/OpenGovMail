@@ -13,7 +13,7 @@ You must have:
 
 ## Server settings
 
-All apps use the same settings. Most apps find the settings automatically. If your app asks for them, use these settings:
+All apps use the same settings. Most apps find the settings automatically, using autodiscovery when your administrator turns it on. If your app asks for them, use these settings:
 
 | Setting | Value |
 |---|---|

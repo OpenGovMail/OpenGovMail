@@ -1,0 +1,53 @@
+{{- if .Values.autodiscover.enabled }}
+{{- $domains := .Values.autodiscover.domains | default (list (include "opengovmail.domain" .)) }}
+{{- $tls := .Values.global.tls.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: opengovmail-autodiscover
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: autodiscover
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: {{ ternary "websecure" "web" $tls }}
+    {{- if and $tls .Values.global.tls.issuer }}
+    cert-manager.io/cluster-issuer: {{ .Values.global.tls.issuer }}
+    {{- end }}
+spec:
+  ingressClassName: traefik
+  rules:
+    {{- range $domains }}
+    - host: autoconfig.{{ . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: opengovmail-autodiscover
+                port:
+                  name: http
+    - host: autodiscover.{{ . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: opengovmail-autodiscover
+                port:
+                  name: http
+    {{- end }}
+  {{- if $tls }}
+  tls:
+    # One entry per domain covering both hostnames, so each domain gets one
+    # certificate. cert-manager mints them from the cluster-issuer annotation.
+    {{- range $domains }}
+    - secretName: autodiscover-{{ . | replace "." "-" }}-tls
+      hosts:
+        - autoconfig.{{ . }}
+        - autodiscover.{{ . }}
+    {{- end }}
+  {{- end }}
+{{- end }}

@@ -56,6 +56,8 @@ Do not add the collaboration services to a server with 1 CPU. The pods then requ
    |---|---|---|
    | A | mail | 12.34.56.78 |
    | A | example.com | 12.34.56.78 |
+   | A | autoconfig | 12.34.56.78 |
+   | A | autodiscover | 12.34.56.78 |
    | MX | example.com | mail.example.com |
    | TXT | example.com | "v=spf1 ip4:12.34.56.78 ~all" |
    | TXT | _dmarc | "v=DMARC1; p=quarantine; rua=mailto:<dmarc@example.com>" |
@@ -63,7 +65,19 @@ Do not add the collaboration services to a server with 1 CPU. The pods then requ
 
    Usually, you set the PTR record at your hosting provider.
 
+   If you set `autodiscover.enabled=true`, add the `autoconfig` and `autodiscover` records so mail apps find the server settings. The chart then requests certificates for both hostnames.
+
 2. If you will add the collaboration services, add an A record for each of their hostnames. [Hostnames and ports](reference/hostnames-and-ports.md) gives the list.
+
+   Mail apps can also find the server through SRV records. These are optional:
+
+   | Type | Name | Value |
+   |---|---|---|
+   | SRV | _imaps._tcp | 0 1 993 mail.example.com |
+   | SRV | _submission._tcp | 0 1 587 mail.example.com |
+   | SRV | _autodiscover._tcp | 0 1 443 autodiscover.example.com |
+
+   The first two follow RFC 6186. Outlook also uses `_autodiscover._tcp`, which is not part of that RFC.
 
 You add the DKIM record in Step 7, after the installation. OpenDKIM makes the key when it starts for the first time.
 
