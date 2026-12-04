@@ -235,3 +235,21 @@ spec:
           args:
             - {{ $ctx.Files.Get "files/register-oidc-client.py" | quote }}
 {{- end }}
+
+{{/*
+A subchart's fullname, worked out the way its own fullname helper does, for names
+the umbrella needs, such as a subchart's PersistentVolumeClaims. Takes a dict with
+Values (the subchart's values), Release and name (the subchart's chart name).
+*/}}
+{{- define "opengovmail.subchartFullname" -}}
+{{- if .Values.fullnameOverride }}
+{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- $name := default .name .Values.nameOverride }}
+{{- if contains $name .Release.Name }}
+{{- .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
+{{- end }}

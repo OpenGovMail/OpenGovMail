@@ -23,6 +23,29 @@ Mail (backup.mail): Raven's SQLite databases, then the attachments bucket.
   - The pod has no fsGroup: the kubelet would otherwise change the ownership of
     every file on Raven's volume to match it.
 
+ThunderID (backup.thunderid): its SQLite databases with the online backup, then
+  its certs and secrets volumes as files. ThunderID's databases use WAL, and
+  SQLite can open a WAL database only where it can create the -shm file, so the
+  database volume is mounted read-write. The copy runs as ThunderID's own user,
+  so any file SQLite creates there belongs to ThunderID.
+
+DKIM (backup.dkim): OpenDKIM's keys volume as files, run as OpenDKIM's user,
+  because the private keys are readable by their owner only.
+
+Secrets (backup.secrets): the Secrets the chart generates, read through the
+  Kubernetes API by the backup ServiceAccount. Its Role allows only get, on
+  only these Secrets by name. Only the secrets init container mounts a token.
+  The copies are kept only in the encrypted restic repository.
+
+Every copy is made group-readable by group 65534, restic's group, and nobody
+else, because restic can't read files that only their owner can. Next to each
+copy, a .permissions.txt file records the original mode and owner of every file,
+so a restore can put them back.
+
+The volumes are ReadWriteOnce, so every component backed up must have its
+volumes on one node: the pod runs on the node of the first of Raven, ThunderID
+and OpenDKIM it backs up.
+
 Snapshots use the release name as their host. restic would otherwise record the
 pod name, which changes every run, and retention groups snapshots by host.
 */}}
@@ -50,6 +73,62 @@ pod name, which changes every run, and retention groups snapshots by host.
 {{- if $mail }}
   {{- $ravenFullname = .Values.raven.fullnameOverride | default (printf "%s-raven" .Release.Name) | trunc 63 | trimSuffix "-" }}
   {{- $ravenDataPath = (.Values.raven.persistence | default dict).mountPath | default "/app/data" }}
+{{- end }}
+{{- $thunderid := and $b.thunderid.enabled .Values.thunderid.enabled }}
+{{- $thunderidFullname := "" }}
+{{- if $thunderid }}
+  {{- if not .Values.thunderid.persistence.enabled }}
+    {{- fail "backup.thunderid backs up ThunderID's SQLite databases, but thunderid.persistence.enabled is false. With an external database, back it up yourself and set backup.thunderid.enabled to false." }}
+  {{- end }}
+  {{- if not .Values.thunderid.setup.enabled }}
+    {{- fail "backup.thunderid backs up ThunderID's certs and secrets volumes, which exist only with thunderid.setup.enabled. Set backup.thunderid.enabled to false, and back up your own key material." }}
+  {{- end }}
+  {{- $thunderidFullname = include "opengovmail.subchartFullname" (dict "Values" .Values.thunderid "Release" .Release "name" "thunderid") }}
+{{- end }}
+{{- $dkim := and $b.dkim.enabled .Values.opendkim.enabled }}
+{{- $dkimClaim := "" }}
+{{- if $dkim }}
+  {{- if not .Values.opendkim.persistence.enabled }}
+    {{- fail "backup.dkim backs up OpenDKIM's keys volume, but opendkim.persistence.enabled is false, so the keys are lost on every restart anyway. Turn persistence on, or set backup.dkim.enabled to false." }}
+  {{- end }}
+  {{- $dkimClaim = .Values.opendkim.persistence.existingClaim | default (printf "keys-%s-0" (include "opengovmail.subchartFullname" (dict "Values" .Values.opendkim "Release" .Release "name" "opendkim"))) }}
+{{- end }}
+{{- /* The Secrets the chart generates and keeps, by the same conditions as the
+     templates that create them. Secrets you create yourself aren't listed. */}}
+{{- $secretNames := list }}
+{{- if $b.secrets.enabled }}
+  {{- if or .Values.thunderid.enabled .Values.raven.enabled }}
+    {{- $secretNames = append $secretNames .Values.global.ravenIdp.secretName }}
+  {{- end }}
+  {{- if .Values.thunderid.enabled }}
+    {{- $secretNames = append $secretNames .Values.global.thunderAdmin.secretName }}
+  {{- end }}
+  {{- if .Values.seaweedfs.enabled }}
+    {{- $secretNames = append $secretNames (printf "%s-s3" (.Values.seaweedfs.fullnameOverride | default (printf "%s-seaweedfs" .Release.Name) | trunc 63 | trimSuffix "-")) }}
+  {{- end }}
+  {{- if .Values.nextcloud.enabled }}
+    {{- $secretNames = concat $secretNames (list .Values.nextcloudDeps.idpSecretName .Values.nextcloudDeps.postgres.secretName .Values.nextcloudDeps.admin.secretName "nextcloud-s3") }}
+    {{- if .Values.nextcloudDeps.turn.enabled }}
+      {{- $secretNames = append $secretNames "nextcloud-turn" }}
+    {{- end }}
+  {{- end }}
+  {{- if .Values.tuwunel.enabled }}
+    {{- if .Values.tuwunel.oidc.enabled }}
+      {{- $secretNames = append $secretNames .Values.tuwunel.oidc.existingSecret }}
+    {{- end }}
+    {{- if and .Values.tuwunel.matrixRtc.enabled (not .Values.tuwunel.matrixRtc.existingSecret) }}
+      {{- $secretNames = append $secretNames (printf "%s-rtc" (include "opengovmail.subchartFullname" (dict "Values" .Values.tuwunel "Release" .Release "name" "tuwunel"))) }}
+    {{- end }}
+  {{- end }}
+  {{- $secretNames = $secretNames | compact | uniq }}
+{{- end }}
+{{- $secrets := gt (len $secretNames) 0 }}
+{{- $copies := or $mail $thunderid $dkim $secrets }}
+{{- /* The pod goes to the node of the first component whose volumes it mounts. */}}
+{{- $affinityName := "" }}
+{{- if $mail }}{{ $affinityName = "raven" }}
+{{- else if $thunderid }}{{ $affinityName = "thunderid" }}
+{{- else if $dkim }}{{ $affinityName = "opendkim" }}
 {{- end }}
 {{- $seaweedfsSecret := "" }}
 {{- $s3Endpoint := "" }}
@@ -109,37 +188,229 @@ data:
       || fail "restic forget --prune"
 
     log "done"
-  {{- if $mail }}
-  raven-databases.py: |
-    # Copies shared.db and every user_*.db with the SQLite online backup, which
-    # gives a consistent copy while Raven keeps writing, then checks each copy.
-    import datetime, pathlib, sqlite3, sys, urllib.parse
+  {{- if or $mail $thunderid $dkim }}
+  copy.py: |
+    # Copies one component's data into /backup, run as the component's own user.
+    #
+    #   copy.py sqlite SRC DST [--require NAME] PATTERN...
+    #     Copies the databases in SRC that match PATTERN with the SQLite online
+    #     backup, which gives a consistent copy while the component keeps
+    #     writing, then checks each copy.
+    #   copy.py files SRC DST
+    #     Copies the files under SRC.
+    #
+    # Each copy is readable by group 65534, restic's group, and by nobody else.
+    # DST.permissions.txt records each original's mode, owner and group, for a
+    # restore. /backup/<component>/COPIED_AT records when the copy was made.
+    import argparse, datetime, os, pathlib, shutil, sqlite3, stat, sys, urllib.parse
 
-    src = pathlib.Path(sys.argv[1])
-    dst = pathlib.Path(sys.argv[2])
-    if not (src / "shared.db").is_file():
-        sys.exit(f"backup: FAILED: no shared.db in {src}. Is this Raven's data volume?")
+    GID = 65534
+    os.umask(0o027)
+
+    def fail(msg):
+        sys.exit(f"backup: FAILED: {msg}")
+
+    def share(path):
+        # The pod's supplementalGroups make this user a member of GID.
+        os.chown(path, -1, GID, follow_symlinks=False)
+
+    def makedirs(path):
+        # Create each missing directory under /backup, group-readable by GID.
+        missing = []
+        while not path.exists():
+            missing.append(path)
+            path = path.parent
+        for d in reversed(missing):
+            d.mkdir()
+            share(d)
+
+    def record(src, dst, paths):
+        with open(f"{dst}.permissions.txt", "w") as out:
+            out.write("# mode uid gid path, relative to " + str(src) + "\n")
+            for p in [src] + paths:
+                st = p.lstat()
+                out.write(f"{stat.S_IMODE(st.st_mode):04o} {st.st_uid} {st.st_gid} {p.relative_to(src)}\n")
+        share(f"{dst}.permissions.txt")
+
+    def stamp(dst):
+        # dst is /backup/<component>/<part>; the record names the component.
+        component = pathlib.Path("/backup") / dst.relative_to("/backup").parts[0]
+        f = component / "COPIED_AT"
+        f.write_text(datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") + "\n")
+        share(f)
+
+    def sqlite_copy(src, dst, patterns, require):
+        if require and not (src / require).is_file():
+            fail(f"no {require} in {src}. Is the right volume mounted?")
+        dbs = sorted({db for pattern in patterns for db in src.glob(pattern) if db.is_file()})
+        if not dbs:
+            fail(f"no databases matching {' '.join(patterns)} in {src}")
+        makedirs(dst)
+        for db in dbs:
+            # Read-only, and wait up to 30 seconds for a write in progress to finish.
+            uri = "file:" + urllib.parse.quote(str(db)) + "?mode=ro"
+            try:
+                source = sqlite3.connect(uri, uri=True, timeout=30)
+                copy = sqlite3.connect(dst / db.name)
+                try:
+                    source.backup(copy)
+                    result = copy.execute("PRAGMA quick_check").fetchone()[0]
+                finally:
+                    copy.close()
+                    source.close()
+            except sqlite3.Error as e:
+                fail(f"could not copy {db}: {e}")
+            if result != "ok":
+                fail(f"the copy of {db} fails its check: {result}")
+            share(dst / db.name)
+        record(src, dst, dbs)
+        print(f"backup: copied {len(dbs)} databases from {src}")
+
+    def files_copy(src, dst):
+        if not src.is_dir():
+            fail(f"{src} is not a directory. Is the volume mounted?")
+        makedirs(dst)
+        paths = []
+        for root, dirs, files in os.walk(src, onerror=lambda e: fail(f"could not read {e.filename}: {e.strerror}")):
+            root = pathlib.Path(root)
+            if root == src and "lost+found" in dirs:
+                dirs.remove("lost+found")
+            dirs.sort()
+            for name in dirs + sorted(files):
+                p = root / name
+                target = dst / p.relative_to(src)
+                paths.append(p)
+                try:
+                    if p.is_symlink():
+                        os.symlink(os.readlink(p), target)
+                    elif p.is_dir():
+                        target.mkdir()
+                    elif p.is_file():
+                        shutil.copyfile(p, target)
+                        os.chmod(target, 0o640)
+                    else:
+                        print(f"backup: skipped {p}, which is not a file or a directory")
+                        paths.pop()
+                        continue
+                except OSError as e:
+                    fail(f"could not copy {p}: {e.strerror}")
+                share(target)
+        record(src, dst, paths)
+        print(f"backup: copied {len(paths)} files and directories from {src}")
+
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="kind", required=True)
+    sq = sub.add_parser("sqlite")
+    sq.add_argument("--require")
+    sq.add_argument("src", type=pathlib.Path)
+    sq.add_argument("dst", type=pathlib.Path)
+    sq.add_argument("patterns", nargs="+")
+    fs = sub.add_parser("files")
+    fs.add_argument("src", type=pathlib.Path)
+    fs.add_argument("dst", type=pathlib.Path)
+    args = parser.parse_args()
+    if args.kind == "sqlite":
+        sqlite_copy(args.src, args.dst, args.patterns, args.require)
+    else:
+        files_copy(args.src, args.dst)
+    stamp(args.dst)
+  {{- end }}
+  {{- if $secrets }}
+  secrets.py: |
+    # Saves each named Secret as a JSON manifest that kubectl apply restores,
+    # reading it from the Kubernetes API with the backup ServiceAccount's token.
+    import datetime, json, os, pathlib, ssl, sys, urllib.error, urllib.request
+
+    os.umask(0o027)
+    api = "https://kubernetes.default.svc"
+    creds = pathlib.Path("/var/run/secrets/backup")
+    namespace = os.environ["NAMESPACE"]
+    dst = pathlib.Path(sys.argv[1])
     dst.mkdir(parents=True)
 
-    dbs = [src / "shared.db"] + sorted(src.glob("user_*.db"))
-    for db in dbs:
-        # Read-only, and wait up to 30 seconds for a write in progress to finish.
-        uri = "file:" + urllib.parse.quote(str(db)) + "?mode=ro"
-        source = sqlite3.connect(uri, uri=True, timeout=30)
-        copy = sqlite3.connect(dst / db.name)
+    context = ssl.create_default_context(cafile=str(creds / "ca.crt"))
+    token = (creds / "token").read_text().strip()
+    # Fields the API server sets, which a restore must not carry.
+    dropped = {"kubectl.kubernetes.io/last-applied-configuration"}
+
+    for name in sys.argv[2:]:
+        req = urllib.request.Request(
+            f"{api}/api/v1/namespaces/{namespace}/secrets/{name}",
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
         try:
-            source.backup(copy)
-            result = copy.execute("PRAGMA quick_check").fetchone()[0]
-            if result != "ok":
-                sys.exit(f"backup: FAILED: the copy of {db.name} fails its check: {result}")
-        finally:
-            copy.close()
-            source.close()
+            with urllib.request.urlopen(req, context=context, timeout=30) as resp:
+                secret = json.load(resp)
+        except urllib.error.HTTPError as e:
+            sys.exit(f"backup: FAILED: could not read the Secret {name}: HTTP {e.code} {e.reason}")
+        except OSError as e:
+            sys.exit(f"backup: FAILED: could not reach the Kubernetes API for the Secret {name}: {e}")
+        meta = secret["metadata"]
+        manifest = {
+            "apiVersion": "v1",
+            "kind": "Secret",
+            "metadata": {
+                "name": meta["name"],
+                "labels": meta.get("labels", {}),
+                "annotations": {k: v for k, v in meta.get("annotations", {}).items() if k not in dropped},
+            },
+            "type": secret.get("type", "Opaque"),
+            "data": secret.get("data", {}),
+        }
+        if secret.get("immutable"):
+            manifest["immutable"] = True
+        (dst / f"{name}.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
 
     (dst.parent / "COPIED_AT").write_text(
         datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") + "\n")
-    print(f"backup: copied {len(dbs)} Raven databases")
+    print(f"backup: saved {len(sys.argv) - 2} Secrets")
   {{- end }}
+{{- if $secrets }}
+---
+# Reads the Secrets listed in the Role below, and nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-backup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-backup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]
+    resourceNames:
+      {{- range $secretNames }}
+      - {{ . | quote }}
+      {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-backup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Release.Name }}-backup
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-backup
+    namespace: {{ .Release.Namespace }}
+{{- end }}
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -178,29 +449,38 @@ spec:
         spec:
           restartPolicy: Never
           automountServiceAccountToken: false
+          {{- if $secrets }}
+          serviceAccountName: {{ .Release.Name }}-backup
+          {{- end }}
           securityContext:
             runAsNonRoot: true
             runAsUser: 65534
             runAsGroup: 65534
+            # Every copy container is a member of restic's group, so it can make
+            # its copies readable by restic.
+            supplementalGroups: [65534]
             seccompProfile:
               type: RuntimeDefault
-          {{- if $mail }}
+          {{- with $affinityName }}
           affinity:
             podAffinity:
               requiredDuringSchedulingIgnoredDuringExecution:
                 - topologyKey: kubernetes.io/hostname
                   labelSelector:
                     matchLabels:
-                      app.kubernetes.io/name: raven
-                      app.kubernetes.io/instance: {{ .Release.Name }}
+                      app.kubernetes.io/name: {{ . }}
+                      app.kubernetes.io/instance: {{ $.Release.Name }}
+          {{- end }}
+          {{- if $copies }}
           initContainers:
+            {{- if $mail }}
             - name: raven-databases
               image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
               imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
-              command: ["python3", "/scripts/raven-databases.py", "{{ $ravenDataPath }}/databases", "/backup/raven/databases"]
               env:
                 - name: PYTHONDONTWRITEBYTECODE
                   value: "1"
+              command: ["python3", "/scripts/copy.py", "sqlite", "--require", "shared.db", "{{ $ravenDataPath }}/databases", "/backup/raven/databases", "shared.db", "user_*.db"]
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities:
@@ -217,6 +497,109 @@ spec:
                   readOnly: true
                 - name: backup
                   mountPath: /backup
+            {{- end }}
+            {{- if $thunderid }}
+            # As ThunderID's user. The database volume is read-write so SQLite can
+            # open the WAL databases; the copy opens them read-only.
+            - name: thunderid
+              image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
+              imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              command:
+                - /bin/sh
+                - -c
+                - >-
+                  python3 /scripts/copy.py sqlite /opt/thunderid/database /backup/thunderid/databases "*.db"
+                  && python3 /scripts/copy.py files /opt/thunderid/config/certs /backup/thunderid/certs
+                  && python3 /scripts/copy.py files /opt/thunderid/config/secrets /backup/thunderid/secrets
+              securityContext:
+                runAsUser: 10001
+                runAsGroup: 10001
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: thunderid-database
+                  mountPath: /opt/thunderid/database
+                - name: thunderid-certs
+                  mountPath: /opt/thunderid/config/certs
+                  readOnly: true
+                - name: thunderid-secrets
+                  mountPath: /opt/thunderid/config/secrets
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+            {{- end }}
+            {{- if $dkim }}
+            # As OpenDKIM's user, because only it can read the private keys.
+            - name: dkim-keys
+              image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
+              imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              command: ["python3", "/scripts/copy.py", "files", "/etc/dkimkeys", "/backup/dkim/keys"]
+              securityContext:
+                runAsUser: 999
+                runAsGroup: 999
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: dkim-keys
+                  mountPath: /etc/dkimkeys
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+            {{- end }}
+            {{- if $secrets }}
+            # The only container with a token for the Kubernetes API.
+            - name: secrets
+              image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
+              imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                - name: NAMESPACE
+                  value: {{ .Release.Namespace | quote }}
+              command:
+                - python3
+                - /scripts/secrets.py
+                - /backup/secrets/manifests
+                {{- range $secretNames }}
+                - {{ . | quote }}
+                {{- end }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: kube-api
+                  mountPath: /var/run/secrets/backup
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+            {{- end }}
             {{- if $attachments }}
             # After the databases, so the copy holds every blob they refer to.
             - name: attachments
@@ -323,5 +706,37 @@ spec:
               persistentVolumeClaim:
                 claimName: {{ $ravenFullname }}-data
                 readOnly: true
+            {{- end }}
+            {{- if $thunderid }}
+            - name: thunderid-database
+              persistentVolumeClaim:
+                claimName: {{ $thunderidFullname }}-database-pvc
+            - name: thunderid-certs
+              persistentVolumeClaim:
+                claimName: {{ $thunderidFullname }}-certs-pvc
+                readOnly: true
+            - name: thunderid-secrets
+              persistentVolumeClaim:
+                claimName: {{ $thunderidFullname }}-secrets-pvc
+                readOnly: true
+            {{- end }}
+            {{- if $dkim }}
+            - name: dkim-keys
+              persistentVolumeClaim:
+                claimName: {{ $dkimClaim }}
+                readOnly: true
+            {{- end }}
+            {{- if $secrets }}
+            - name: kube-api
+              projected:
+                sources:
+                  - serviceAccountToken:
+                      path: token
+                      expirationSeconds: 3600
+                  - configMap:
+                      name: kube-root-ca.crt
+                      items:
+                        - key: ca.crt
+                          path: ca.crt
             {{- end }}
 {{- end }}

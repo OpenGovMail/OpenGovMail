@@ -722,11 +722,27 @@ backup:
   # node needs free space for them during a run.
   mail:
     enabled: true
+  # ThunderID's SQLite databases, and its certs and secrets volumes (the JWT-signing,
+  # TLS and encryption keys), when thunderid.enabled. Without the keys, a restored
+  # ThunderID can't read its own encrypted data. Needs thunderid.persistence.enabled
+  # and thunderid.setup.enabled; with an external database, back that up yourself.
+  thunderid:
+    enabled: true
+  # OpenDKIM's keys volume, when opendkim.enabled. A lost key means publishing a new
+  # DKIM DNS record before mail signs again. Needs opendkim.persistence.enabled.
+  dkim:
+    enabled: true
+  # The Secrets the chart generates and keeps, such as the ThunderID admin password,
+  # the IdP client secrets and the SeaweedFS keys, saved as manifests kubectl apply
+  # restores. Read through the Kubernetes API by the backup ServiceAccount, whose Role
+  # allows only get on those Secrets by name. Kept only in the encrypted repository.
+  secrets:
+    enabled: true
   image:
     repository: restic/restic
     tag: "0.20.0"
     pullPolicy: IfNotPresent
-  # Copies the SQLite databases, with Python's sqlite3 module.
+  # Copies the SQLite databases, with Python's sqlite3 module, and the other files.
   sqliteImage:
     repository: python
     tag: "3.15-alpine"
