@@ -60,6 +60,21 @@ backup:
   persistence:
     storageClass: ""
     size: 5Gi
+  # Starts a backup when another pod asks for one, such as the umbrella chart's
+  # scheduled backup (backup.tuwunel). The pod creates .backup-requested in the
+  # backups volume. A small sidecar sees it within seconds and sends Tuwunel
+  # SIGUSR2, which runs "server backup-database". The image has no shell to do
+  # this from, so the pod shares its process namespace with the sidecar, which
+  # runs as the same user.
+  trigger:
+    enabled: true
+    image:
+      repository: busybox
+      tag: "1.37.0"
+      pullPolicy: IfNotPresent
+    resources:
+      requests: {cpu: 1m, memory: 8Mi}
+      limits: {cpu: 50m, memory: 32Mi}
 
 persistence:
   storageClass: ""
