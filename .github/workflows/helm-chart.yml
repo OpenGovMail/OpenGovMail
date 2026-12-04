@@ -138,21 +138,67 @@ jobs:
               'value: "7"' 'value: "4"' 'value: "6"'; do
             grep -qF -- "$want" <<<"$out" || { echo "::error::Backup render is missing: $want"; exit 1; }
           done
-          # The mail copy: databases before attachments, Raven's volume read-only,
-          # and no fsGroup, which would change the ownership of Raven's files.
-          order=$(grep -oE -- '- name: (raven-databases|attachments)$' <<<"$out" | awk '{print $3}' | paste -sd, -)
-          [ "$order" = "raven-databases,attachments" ] || { echo "::error::Backup init containers are '$order', want raven-databases,attachments"; exit 1; }
-          for want in 'claimName: ci-raven-data' 'readOnly: true' 'podAffinity:' 'name: ci-seaweedfs-s3'; do
+          # Every copy, in order: the databases before the attachments, each as
+          # its component's user (empty means the pod's, 65534).
+          cj='select(.kind == "CronJob") | .spec.jobTemplate.spec.template.spec'
+          pod=$(yq -N "$cj" <<<"$out")
+          order=$(yq -N '[.initContainers[].name] | join(",")' <<<"$pod")
+          want=raven-databases,thunderid,dkim-keys,secrets,attachments
+          [ "$order" = "$want" ] || { echo "::error::Backup init containers are '$order', want $want"; exit 1; }
+          users=$(yq -N '[.initContainers[] | .securityContext.runAsUser // ""] | join(",")' <<<"$pod")
+          [ "$users" = ",10001,999,," ] || { echo "::error::Backup init containers run as '$users', want ,10001,999,,"; exit 1; }
+          # Only the secrets container gets a token for the Kubernetes API.
+          token=$(yq -N '[(.initContainers[], .containers[]) | select(.volumeMounts | map(.name) | contains(["kube-api"])) | .name] | join(",")' <<<"$pod")
+          [ "$token" = secrets ] || { echo "::error::Containers with the API token are '$token', want secrets"; exit 1; }
+          for want in 'claimName: ci-raven-data' 'podAffinity:' 'name: ci-seaweedfs-s3' 'supplementalGroups:'; do
             grep -qF -- "$want" <<<"$out" || { echo "::error::Backup render is missing: $want"; exit 1; }
           done
           if grep -qF 'fsGroup' <<<"$out"; then
-            echo "::error::The backup pod must not set fsGroup, or the kubelet changes the ownership of Raven's volume"; exit 1
+            echo "::error::The backup pod must not set fsGroup, or the kubelet changes the ownership of the volumes it backs up"; exit 1
           fi
-          out=$(helm template ci "$CHART" "${base[@]}" "${enable[@]}" --set backup.mail.enabled=false \
+          # Every volume the pod mounts and every Secret its Role names is one the
+          # chart renders, and the Role allows nothing but get.
+          full=$(helm template ci "$CHART" -f "$CHART/values-example.yaml" "${secrets[@]}" "${enable[@]}" \
+            --set nextcloud.enabled=true --set tuwunel.enabled=true)
+          role=$(yq -N 'select(.kind == "Role" and .metadata.name == "ci-backup")' <<<"$full")
+          verbs=$(yq -N '[.rules[].verbs[]] | join(",")' <<<"$role")
+          [ "$verbs" = get ] || { echo "::error::The backup Role allows '$verbs', want only get"; exit 1; }
+          rendered=$(yq -N 'select(.kind == "Secret") | .metadata.name' <<<"$full")
+          for name in $(yq -N '.rules[].resourceNames[]' <<<"$role"); do
+            grep -qxF "$name" <<<"$rendered" || { echo "::error::The backup Role names $name, which the chart doesn't render"; exit 1; }
+          done
+          # $s is a yq variable, not a shell one.
+          # shellcheck disable=SC2016
+          claims=$(yq -N 'select(.kind == "PersistentVolumeClaim") | .metadata.name' <<<"$full"
+                   yq -N 'select(.kind == "StatefulSet") | .metadata.name as $s | .spec.volumeClaimTemplates[].metadata.name + "-" + $s + "-0"' <<<"$full")
+          for claim in $(yq -N "$cj | .volumes[].persistentVolumeClaim.claimName | select(. != null)" <<<"$full"); do
+            grep -qxF "$claim" <<<"$claims" || { echo "::error::The backup pod mounts $claim, which the chart doesn't create"; exit 1; }
+          done
+          for copy in mail thunderid dkim secrets; do
+            only=$(helm template ci "$CHART" "${base[@]}" "${enable[@]}" --set "backup.$copy.enabled=false" \
               --show-only templates/backup-cronjob.yaml)
-          if grep -qF 'initContainers' <<<"$out"; then
-            echo "::error::backup.mail.enabled false should render no copy"; exit 1
+            case $copy in
+              mail) gone='raven-databases attachments' ;;
+              dkim) gone=dkim-keys ;;
+              *) gone=$copy ;;
+            esac
+            for c in $gone; do
+              if [ -n "$(yq -N "$cj | .initContainers[] | select(.name == \"$c\") | .name" <<<"$only")" ]; then
+                echo "::error::backup.$copy.enabled false still renders the $c copy"; exit 1
+              fi
+            done
+          done
+          none=(--set backup.mail.enabled=false --set backup.thunderid.enabled=false --set backup.dkim.enabled=false --set backup.secrets.enabled=false)
+          out=$(helm template ci "$CHART" "${base[@]}" "${enable[@]}" "${none[@]}" \
+              --show-only templates/backup-cronjob.yaml)
+          if grep -qE 'initContainers|kind: (ServiceAccount|Role)' <<<"$out"; then
+            echo "::error::With every copy off, the backup should render no copy and no ServiceAccount"; exit 1
           fi
+          for off in thunderid.persistence.enabled opendkim.persistence.enabled; do
+            if helm template ci "$CHART" "${base[@]}" "${enable[@]}" --set "$off=false" > /dev/null 2>&1; then
+              echo "::error::Backups with $off false should fail to render"; exit 1
+            fi
+          done
           if helm template ci "$CHART" "${base[@]}" "${enable[@]}" --set seaweedfs.enabled=false > /dev/null 2>&1; then
             echo "::error::backup.mail without the bundled SeaweedFS should fail to render"; exit 1
           fi
