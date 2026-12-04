@@ -27,6 +27,10 @@ spec:
       {{- end }}
       automountServiceAccountToken: false
       enableServiceLinks: false
+      {{- if and .Values.backup.enabled .Values.backup.trigger.enabled }}
+      # Lets the backup-trigger sidecar signal Tuwunel, which has no shell.
+      shareProcessNamespace: true
+      {{- end }}
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
@@ -75,6 +79,36 @@ spec:
             # The root filesystem is read-only; RocksDB and the runtime need a scratch dir.
             - name: tmp
               mountPath: /tmp
+        {{- if and .Values.backup.enabled .Values.backup.trigger.enabled }}
+        # Starts a database backup when .backup-requested appears in the backups
+        # volume, by sending Tuwunel SIGUSR2 (admin.signal_execute in the config).
+        - name: backup-trigger
+          image: "{{ .Values.backup.trigger.image.repository }}:{{ .Values.backup.trigger.image.tag }}"
+          imagePullPolicy: {{ .Values.backup.trigger.image.pullPolicy }}
+          command:
+            - /bin/sh
+            - -c
+            - |
+              cd /var/lib/tuwunel-backups
+              while true; do
+                if [ -e .backup-requested ]; then
+                  rm -f .backup-requested
+                  if pid=$(pidof tuwunel) && kill -USR2 $pid; then
+                    echo "backup-trigger: asked Tuwunel for a database backup"
+                  else
+                    echo "backup-trigger: Tuwunel isn't running, no backup started" >&2
+                  fi
+                fi
+                sleep 5
+              done
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.backup.trigger.resources | nindent 12 }}
+          volumeMounts:
+            - name: backups
+              mountPath: /var/lib/tuwunel-backups
+        {{- end }}
       volumes:
         - name: config
           configMap:
