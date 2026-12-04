@@ -100,6 +100,12 @@ def files_copy(src, dst):
                     print(f"backup: skipped {p}, which is not a file or a directory")
                     paths.pop()
                     continue
+            except FileNotFoundError:
+                # Deleted since it was listed, such as an old RocksDB backup
+                # file that Tuwunel prunes after a new backup.
+                print(f"backup: skipped {p}, which was deleted during the copy")
+                paths.pop()
+                continue
             except OSError as e:
                 fail(f"could not copy {p}: {e.strerror}")
             share(target)

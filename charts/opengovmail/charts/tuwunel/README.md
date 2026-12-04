@@ -110,6 +110,8 @@ There's no TURN server. Clients whose network blocks both UDP and port 7881, suc
 | `backup.enabled` | `true` | Online backups to a second volume |
 | `backup.keep` | `3` | Backups kept |
 | `backup.persistence.size` | `5Gi` | Backup volume |
+| `backup.trigger.enabled` | `true` | A sidecar that starts a backup when another pod creates `.backup-requested` in the backups volume. The umbrella chart's scheduled backup uses it. |
+| `backup.trigger.image.repository`, `backup.trigger.image.tag` | `busybox`, `1.37.0` | Image of the sidecar |
 | `ingress.enabled` | `true` | Ingress for `host` |
 | `ingress.className` | `""` | IngressClass; empty uses the cluster default |
 | `wellKnown.enabled` | `true` | Ingress for `<serverName>/.well-known/matrix` |
@@ -140,7 +142,7 @@ To sign in, open [app.element.io](https://app.element.io), choose to sign in, an
 
 ## Backups
 
-The Matrix database is backed up with Tuwunel's online backup, to the `backups` volume. Backups run on request. As the server admin, send this in the `#admins:<domain>` room:
+The Matrix database is backed up with Tuwunel's online backup, to the `backups` volume. With the umbrella chart's `backup.enabled`, a backup runs on its schedule and is copied off the node with the rest of OpenGovMail. To start one yourself, as the server admin, send this in the `#admins:<domain>` room:
 
 ```text
 !admin server backup-database
@@ -148,7 +150,9 @@ The Matrix database is backed up with Tuwunel's online backup, to the `backups` 
 !admin server verify-backup
 ```
 
-Backups hold the database only. Uploaded media lives under `/var/lib/tuwunel/media` on the data volume. Both volumes sit on the same node, so also take VolumeSnapshots, or copy them off the node, to survive losing it.
+Backups hold the database only. Uploaded media lives under `/var/lib/tuwunel/media` on the data volume. The umbrella chart's scheduled backup copies both off the node. Without it, both volumes sit on the same node, so take VolumeSnapshots, or copy them off the node, to survive losing it.
+
+With `backup.trigger.enabled`, any pod on the node that can write to the backups volume as user 1000 can start a backup by creating `.backup-requested` in it. The `backup-trigger` sidecar checks for the file every 5 seconds and sends Tuwunel `SIGUSR2`, which runs `server backup-database`. For that, the pod shares its process namespace, so the sidecar can see Tuwunel's processes. Both run as the same user.
 
 ### Restoring
 
