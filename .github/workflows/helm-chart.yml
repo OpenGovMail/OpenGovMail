@@ -130,3 +130,20 @@ jobs:
               'value: "7"' 'value: "4"' 'value: "6"'; do
             grep -qF -- "$want" <<<"$out" || { echo "::error::Backup render is missing: $want"; exit 1; }
           done
+          # The mail copy: databases before attachments, Raven's volume read-only,
+          # and no fsGroup, which would change the ownership of Raven's files.
+          order=$(grep -oE -- '- name: (raven-databases|attachments)$' <<<"$out" | awk '{print $3}' | paste -sd, -)
+          [ "$order" = "raven-databases,attachments" ] || { echo "::error::Backup init containers are '$order', want raven-databases,attachments"; exit 1; }
+          for want in 'claimName: ci-raven-data' 'readOnly: true' 'podAffinity:' 'name: ci-seaweedfs-s3'; do
+            grep -qF -- "$want" <<<"$out" || { echo "::error::Backup render is missing: $want"; exit 1; }
+          done
+          if grep -qF 'fsGroup' <<<"$out"; then
+            echo "::error::The backup pod must not set fsGroup, or the kubelet changes the ownership of Raven's volume"; exit 1
+          fi
+          if helm template ci "$CHART" "${base[@]}" "${enable[@]}" --set backup.mail.enabled=false \
+              --show-only templates/backup-cronjob.yaml | grep -qF 'initContainers'; then
+            echo "::error::backup.mail.enabled false should render no copy"; exit 1
+          fi
+          if helm template ci "$CHART" "${base[@]}" "${enable[@]}" --set seaweedfs.enabled=false > /dev/null 2>&1; then
+            echo "::error::backup.mail without the bundled SeaweedFS should fail to render"; exit 1
+          fi
