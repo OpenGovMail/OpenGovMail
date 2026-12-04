@@ -72,6 +72,8 @@ Give secrets on the command line. Do not put them in the values file. Read [Secr
 
 Backups are off by default. To turn them on, you create a Secret with the keys `RESTIC_PASSWORD`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, and set `backup.enabled`, `backup.repository` and `backup.existingSecret`. Keep a copy of `RESTIC_PASSWORD` outside the cluster. Without it, nobody can read the backups.
 
+The volumes are ReadWriteOnce, so each backup runs on one node. Everything it backs up must be on that node: Raven's, ThunderID's and OpenDKIM's volumes. A single-node install meets this.
+
 | Field | Description | Example |
 |---|---|---|
 | `backup.enabled` | Run scheduled backups. | `false` |
@@ -80,6 +82,9 @@ Backups are off by default. To turn them on, you create a Secret with the keys `
 | `backup.repository` | The restic repository, on S3-compatible storage off the node. | `s3:https://s3.example.com/opengovmail-backups` |
 | `backup.existingSecret` | The Secret that holds the restic password and the S3 access keys. Every key in it goes to restic as an environment variable, so you can add settings such as `AWS_DEFAULT_REGION`. | `opengovmail-backup` |
 | `backup.mail.enabled` | Back up Raven's mailboxes and the attachments bucket, when Raven is on. The backup runs on the node of the Raven pod, and needs free disk space there for a copy of the attachments. It copies attachments from the bundled SeaweedFS only. | `true` |
+| `backup.thunderid.enabled` | Back up ThunderID's SQLite databases and its certs and secrets volumes, which hold its signing, TLS and encryption keys, when ThunderID is on. Needs `thunderid.persistence.enabled` and `thunderid.setup.enabled`. | `true` |
+| `backup.dkim.enabled` | Back up OpenDKIM's private keys, when OpenDKIM is on. Needs `opendkim.persistence.enabled`. | `true` |
+| `backup.secrets.enabled` | Back up the Secrets the chart generates, such as the ThunderID admin password, the client secrets and the SeaweedFS access keys. A ServiceAccount that can only read those Secrets saves them, and they're kept only in the encrypted restic repository. | `true` |
 | `backup.timeoutSeconds` | The longest a backup can take, including the time it waits to start, before it fails. | `21600` |
 | `backup.retention.daily`, `backup.retention.weekly`, `backup.retention.monthly` | How many daily, weekly and monthly snapshots to keep after each backup. At least one must be more than 0. | `7`, `4`, `6` |
 
