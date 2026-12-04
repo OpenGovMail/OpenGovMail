@@ -26,6 +26,7 @@ These are on by default unless the table says otherwise.
 | [Rspamd](https://rspamd.com/) | 4.1.1 | Spam filtering. Off by default. | `rspamd.enabled` |
 | [Unbound](https://nlnetlabs.nl/projects/unbound/) | latest | DNS resolver for Rspamd's blocklist lookups. Off by default. | `unbound.enabled` |
 | [Valkey](https://valkey.io/) | 9.1 | Rspamd's storage. Off by default. | `valkey.enabled` |
+| [restic](https://restic.net/) | 0.20.0 | Encrypted, scheduled backups to S3-compatible storage. Off by default. | `backup.enabled` |
 
 ## Collaboration
 
