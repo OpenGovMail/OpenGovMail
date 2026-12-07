@@ -36,6 +36,9 @@ Nextcloud (backup.nextcloud): pg_dump of its Postgres database, then its
   config, custom_apps, themes and data folders from its volume, as Nextcloud's
   user (www-data, 33), then its SeaweedFS bucket. The app code under html isn't
   copied: the image puts it back.
+  - These three copies run last, back to back. Nextcloud's objects aren't
+    content-addressed: an edit overwrites an object in place and a permanent
+    delete removes it, so the bucket copy has to follow the dump closely.
 
 Tuwunel (backup.tuwunel): asks Tuwunel for an online database backup, by
   creating .backup-requested in its backups volume for the backup-trigger
@@ -443,6 +446,51 @@ spec:
                 - name: backup
                   mountPath: /backup
             {{- end }}
+            {{- if $tuwunel }}
+            # As Tuwunel's user. Asks for a new online backup and waits for it,
+            # then copies the backups volume and the uploaded media.
+            - name: tuwunel
+              image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
+              imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              command:
+                - /bin/sh
+                - -c
+                - >-
+                  python3 /scripts/tuwunel-backup.py /var/lib/tuwunel-backups {{ .Values.tuwunel.backup.keep | int }}
+                  && python3 /scripts/copy.py files /var/lib/tuwunel-backups /backup/tuwunel/database
+                  && python3 /scripts/copy.py files /var/lib/tuwunel/media /backup/tuwunel/media
+              securityContext:
+                runAsUser: 1000
+                runAsGroup: 1000
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                # Read-write, for the request file.
+                - name: tuwunel-backups
+                  mountPath: /var/lib/tuwunel-backups
+                - name: tuwunel-data
+                  mountPath: /var/lib/tuwunel
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+            {{- end }}
+            {{- if $attachments }}
+            # After the databases, so the copy holds every blob they refer to.
+            {{- include "opengovmail.backupBucket" (dict "name" "attachments" "dir" "/backup/attachments" "image" $b.rcloneImage "resources" $b.resources
+                  "env" (list (dict "name" "BUCKET" "value" .Values.raven.blobStorage.bucket))
+                  "endpoint" $s3Endpoint "region" .Values.raven.blobStorage.region
+                  "secret" $seaweedfsSecret "accessKey" "accessKey" "secretKey" "secretKey") | nindent 12 }}
+            {{- end }}
             {{- if $nextcloud }}
             # A pg_dump, in the image of Nextcloud's own Postgres so the versions match.
             - name: nextcloud-database
@@ -520,53 +568,8 @@ spec:
                 - name: backup
                   mountPath: /backup
             {{- end }}
-            {{- if $tuwunel }}
-            # As Tuwunel's user. Asks for a new online backup and waits for it,
-            # then copies the backups volume and the uploaded media.
-            - name: tuwunel
-              image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
-              imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
-              env:
-                - name: PYTHONDONTWRITEBYTECODE
-                  value: "1"
-              command:
-                - /bin/sh
-                - -c
-                - >-
-                  python3 /scripts/tuwunel-backup.py /var/lib/tuwunel-backups {{ .Values.tuwunel.backup.keep | int }}
-                  && python3 /scripts/copy.py files /var/lib/tuwunel-backups /backup/tuwunel/database
-                  && python3 /scripts/copy.py files /var/lib/tuwunel/media /backup/tuwunel/media
-              securityContext:
-                runAsUser: 1000
-                runAsGroup: 1000
-                allowPrivilegeEscalation: false
-                capabilities:
-                  drop: ["ALL"]
-                readOnlyRootFilesystem: true
-              resources:
-                {{- toYaml $b.resources | nindent 16 }}
-              volumeMounts:
-                - name: scripts
-                  mountPath: /scripts
-                  readOnly: true
-                # Read-write, for the request file.
-                - name: tuwunel-backups
-                  mountPath: /var/lib/tuwunel-backups
-                - name: tuwunel-data
-                  mountPath: /var/lib/tuwunel
-                  readOnly: true
-                - name: backup
-                  mountPath: /backup
-            {{- end }}
-            {{- if $attachments }}
-            # After the databases, so the copy holds every blob they refer to.
-            {{- include "opengovmail.backupBucket" (dict "name" "attachments" "dir" "/backup/attachments" "image" $b.rcloneImage "resources" $b.resources
-                  "env" (list (dict "name" "BUCKET" "value" .Values.raven.blobStorage.bucket))
-                  "endpoint" $s3Endpoint "region" .Values.raven.blobStorage.region
-                  "secret" $seaweedfsSecret "accessKey" "accessKey" "secretKey" "secretKey") | nindent 12 }}
-            {{- end }}
             {{- if $nextcloudFiles }}
-            # After Nextcloud's database, which names the objects.
+            # Right after Nextcloud's database and volume, which name the objects.
             {{- include "opengovmail.backupBucket" (dict "name" "nextcloud-files" "dir" "/backup/nextcloud-files" "image" $b.rcloneImage "resources" $b.resources
                   "env" (list
                     (dict "name" "BUCKET" "valueFrom" (dict "secretKeyRef" (dict "name" $nc.secret "key" $nc.keys.bucket)))
