@@ -700,6 +700,7 @@ backup:
   # IANA time zone for the schedule, such as Europe/Berlin. Empty uses the cluster's.
   timeZone: ""
   # restic repository, such as s3:https://s3.example.com/opengovmail-backups.
+  # Create its bucket first: restic doesn't create a missing bucket.
   repository: ""
   # Name of a Secret you create, with the keys RESTIC_PASSWORD, AWS_ACCESS_KEY_ID
   # and AWS_SECRET_ACCESS_KEY. Every key is passed to restic as an environment
