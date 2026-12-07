@@ -733,6 +733,16 @@ backup:
   # DKIM DNS record before mail signs again. Needs opendkim.persistence.enabled.
   dkim:
     enabled: true
+  # Nextcloud, when nextcloud.enabled: a pg_dump of its database, then its config,
+  # custom_apps, themes and data folders, then its SeaweedFS bucket. The bucket is
+  # copied to the node's disk before restic sends it, like the attachments.
+  nextcloud:
+    enabled: true
+  # Tuwunel, when tuwunel.enabled: asks Tuwunel for an online database backup and
+  # waits for it, then copies its backups volume and the uploaded media. Needs
+  # tuwunel.backup.enabled and tuwunel.backup.trigger.enabled.
+  tuwunel:
+    enabled: true
   # The Secrets the chart generates and keeps, such as the ThunderID admin password,
   # the IdP client secrets and the SeaweedFS keys, saved as manifests kubectl apply
   # restores. Read through the Kubernetes API by the backup ServiceAccount, whose Role

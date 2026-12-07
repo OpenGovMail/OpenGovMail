@@ -32,11 +32,12 @@ def makedirs(path):
         d.mkdir()
         share(d)
 
-def record(src, dst, paths):
+def record(src, dst, copied):
+    # copied holds (path, lstat) pairs, taken when each was copied: a file the
+    # component deletes afterwards still has its line.
     with open(f"{dst}.permissions.txt", "w") as out:
         out.write("# mode uid gid path, relative to " + str(src) + "\n")
-        for p in [src] + paths:
-            st = p.lstat()
+        for p, st in [(src, src.lstat())] + copied:
             out.write(f"{stat.S_IMODE(st.st_mode):04o} {st.st_uid} {st.st_gid} {p.relative_to(src)}\n")
     share(f"{dst}.permissions.txt")
 
@@ -54,6 +55,7 @@ def sqlite_copy(src, dst, patterns, require):
     if not dbs:
         fail(f"no databases matching {' '.join(patterns)} in {src}")
     makedirs(dst)
+    copied = []
     for db in dbs:
         # Read-only, and wait up to 30 seconds for a write in progress to finish.
         uri = "file:" + urllib.parse.quote(str(db)) + "?mode=ro"
@@ -71,15 +73,23 @@ def sqlite_copy(src, dst, patterns, require):
         if result != "ok":
             fail(f"the copy of {db} fails its check: {result}")
         share(dst / db.name)
-    record(src, dst, dbs)
+        copied.append((db, db.lstat()))
+    record(src, dst, copied)
     print(f"backup: copied {len(dbs)} databases from {src}")
 
 def files_copy(src, dst):
     if not src.is_dir():
         fail(f"{src} is not a directory. Is the volume mounted?")
     makedirs(dst)
-    paths = []
-    for root, dirs, files in os.walk(src, onerror=lambda e: fail(f"could not read {e.filename}: {e.strerror}")):
+    copied = []
+
+    def walk_error(e):
+        if isinstance(e, FileNotFoundError):
+            print(f"backup: skipped {e.filename}, which was deleted during the copy")
+            return
+        fail(f"could not read {e.filename}: {e.strerror}")
+
+    for root, dirs, files in os.walk(src, onerror=walk_error):
         root = pathlib.Path(root)
         if root == src and "lost+found" in dirs:
             dirs.remove("lost+found")
@@ -87,8 +97,8 @@ def files_copy(src, dst):
         for name in dirs + sorted(files):
             p = root / name
             target = dst / p.relative_to(src)
-            paths.append(p)
             try:
+                st = p.lstat()
                 if p.is_symlink():
                     os.symlink(os.readlink(p), target)
                 elif p.is_dir():
@@ -98,13 +108,18 @@ def files_copy(src, dst):
                     os.chmod(target, 0o640)
                 else:
                     print(f"backup: skipped {p}, which is not a file or a directory")
-                    paths.pop()
                     continue
+            except FileNotFoundError:
+                # Deleted since it was listed, such as an old RocksDB backup
+                # file that Tuwunel prunes after a new backup.
+                print(f"backup: skipped {p}, which was deleted during the copy")
+                continue
             except OSError as e:
                 fail(f"could not copy {p}: {e.strerror}")
             share(target)
-    record(src, dst, paths)
-    print(f"backup: copied {len(paths)} files and directories from {src}")
+            copied.append((p, st))
+    record(src, dst, copied)
+    print(f"backup: copied {len(copied)} files and directories from {src}")
 
 parser = argparse.ArgumentParser()
 sub = parser.add_subparsers(dest="kind", required=True)

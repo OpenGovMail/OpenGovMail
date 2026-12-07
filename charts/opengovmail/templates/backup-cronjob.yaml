@@ -32,6 +32,19 @@ ThunderID (backup.thunderid): its SQLite databases with the online backup, then
 DKIM (backup.dkim): OpenDKIM's keys volume as files, run as OpenDKIM's user,
   because the private keys are readable by their owner only.
 
+Nextcloud (backup.nextcloud): pg_dump of its Postgres database, then its
+  config, custom_apps, themes and data folders from its volume, as Nextcloud's
+  user (www-data, 33), then its SeaweedFS bucket. The app code under html isn't
+  copied: the image puts it back.
+  - These three copies run last, back to back. Nextcloud's objects aren't
+    content-addressed: an edit overwrites an object in place and a permanent
+    delete removes it, so the bucket copy has to follow the dump closely.
+
+Tuwunel (backup.tuwunel): asks Tuwunel for an online database backup, by
+  creating .backup-requested in its backups volume for the backup-trigger
+  sidecar, and waits for it. Then copies the backups volume and the uploaded
+  media, as Tuwunel's user (1000).
+
 Secrets (backup.secrets): the Secrets the chart generates, read through the
   Kubernetes API by the backup ServiceAccount. Its Role allows only get, on
   only these Secrets by name. Only the secrets init container mounts a token.
@@ -43,8 +56,8 @@ copy, a .permissions.txt file records the original mode and owner of every file,
 so a restore can put them back.
 
 The volumes are ReadWriteOnce, so every component backed up must have its
-volumes on one node: the pod runs on the node of the first of Raven, ThunderID
-and OpenDKIM it backs up.
+volumes on one node: the pod runs on the node of the first of Raven, ThunderID,
+OpenDKIM, Nextcloud and Tuwunel it backs up.
 
 Snapshots use the release name as their host. restic would otherwise record the
 pod name, which changes every run, and retention groups snapshots by host.
@@ -93,6 +106,42 @@ pod name, which changes every run, and retention groups snapshots by host.
   {{- end }}
   {{- $dkimClaim = .Values.opendkim.persistence.existingClaim | default (printf "keys-%s-0" (include "opengovmail.subchartFullname" (dict "Values" .Values.opendkim "Release" .Release "name" "opendkim"))) }}
 {{- end }}
+{{- $nextcloud := and $b.nextcloud.enabled .Values.nextcloud.enabled }}
+{{- $nextcloudFiles := false }}
+{{- $nc := dict }}
+{{- if $nextcloud }}
+  {{- $p := .Values.nextcloud.persistence }}
+  {{- if not $p.enabled }}
+    {{- fail "backup.nextcloud backs up Nextcloud's volume, but nextcloud.persistence.enabled is false. Turn persistence on, or set backup.nextcloud.enabled to false." }}
+  {{- end }}
+  {{- $fullname := include "opengovmail.subchartFullname" (dict "Values" .Values.nextcloud "Release" .Release "name" "nextcloud") }}
+  {{- /* The same claims and subPaths as the Nextcloud chart's Deployment. */}}
+  {{- $appPrefix := .Values.nextcloud.nextcloud.persistence.subPath | default "" }}
+  {{- $_ := set $nc "claim" ($p.existingClaim | default (printf "%s-nextcloud" $fullname)) }}
+  {{- $_ := set $nc "app" (ternary "" (printf "%s/" $appPrefix) (empty $appPrefix)) }}
+  {{- if $p.nextcloudData.enabled }}
+    {{- $_ := set $nc "dataClaim" ($p.nextcloudData.existingClaim | default (printf "%s-nextcloud-data" $fullname)) }}
+    {{- $_ := set $nc "data" (ternary "data" (printf "%s/data" $p.nextcloudData.subPath) (empty $p.nextcloudData.subPath)) }}
+  {{- else }}
+    {{- $_ := set $nc "data" (ternary "data" (printf "%s/data" $p.subPath) (empty $p.subPath)) }}
+  {{- end }}
+  {{- $s3 := .Values.nextcloud.nextcloud.objectStore.s3 }}
+  {{- $nextcloudFiles = $s3.enabled }}
+  {{- if $nextcloudFiles }}
+    {{- $_ := set $nc "endpoint" (printf "%s://$(NEXTCLOUD_S3_HOST):%v" (ternary "https" "http" ($s3.ssl | default false)) $s3.port) }}
+    {{- $_ := set $nc "region" $s3.region }}
+    {{- $_ := set $nc "secret" $s3.existingSecret }}
+    {{- $_ := set $nc "keys" $s3.secretKeys }}
+  {{- end }}
+{{- end }}
+{{- $tuwunel := and $b.tuwunel.enabled .Values.tuwunel.enabled }}
+{{- $tuwunelFullname := "" }}
+{{- if $tuwunel }}
+  {{- if not (and .Values.tuwunel.backup.enabled .Values.tuwunel.backup.trigger.enabled) }}
+    {{- fail "backup.tuwunel needs Tuwunel's own online backups and the sidecar that starts them: set tuwunel.backup.enabled and tuwunel.backup.trigger.enabled, or set backup.tuwunel.enabled to false." }}
+  {{- end }}
+  {{- $tuwunelFullname = include "opengovmail.subchartFullname" (dict "Values" .Values.tuwunel "Release" .Release "name" "tuwunel") }}
+{{- end }}
 {{- /* The Secrets the chart generates and keeps, by the same conditions as the
      templates that create them. Secrets you create yourself aren't listed. */}}
 {{- $secretNames := list }}
@@ -123,12 +172,14 @@ pod name, which changes every run, and retention groups snapshots by host.
   {{- $secretNames = $secretNames | compact | uniq }}
 {{- end }}
 {{- $secrets := gt (len $secretNames) 0 }}
-{{- $copies := or $mail $thunderid $dkim $secrets }}
+{{- $copies := or $mail $thunderid $dkim $nextcloud $tuwunel $secrets }}
 {{- /* The pod goes to the node of the first component whose volumes it mounts. */}}
-{{- $affinityName := "" }}
-{{- if $mail }}{{ $affinityName = "raven" }}
-{{- else if $thunderid }}{{ $affinityName = "thunderid" }}
-{{- else if $dkim }}{{ $affinityName = "opendkim" }}
+{{- $affinity := dict }}
+{{- if $mail }}{{ $affinity = dict "app.kubernetes.io/name" "raven" }}
+{{- else if $thunderid }}{{ $affinity = dict "app.kubernetes.io/name" "thunderid" }}
+{{- else if $dkim }}{{ $affinity = dict "app.kubernetes.io/name" "opendkim" }}
+{{- else if $nextcloud }}{{ $affinity = dict "app.kubernetes.io/name" "nextcloud" "app.kubernetes.io/component" "app" }}
+{{- else if $tuwunel }}{{ $affinity = dict "app.kubernetes.io/name" "tuwunel" }}
 {{- end }}
 {{- $seaweedfsSecret := "" }}
 {{- $s3Endpoint := "" }}
@@ -147,9 +198,13 @@ metadata:
 data:
   backup.sh: |
     {{- .Files.Get "files/backup/backup.sh" | nindent 4 }}
-  {{- if or $mail $thunderid $dkim }}
+  {{- if or $mail $thunderid $dkim $nextcloud $tuwunel }}
   copy.py: |
     {{- .Files.Get "files/backup/copy.py" | nindent 4 }}
+  {{- end }}
+  {{- if $tuwunel }}
+  tuwunel-backup.py: |
+    {{- .Files.Get "files/backup/tuwunel-backup.py" | nindent 4 }}
   {{- end }}
   {{- if $secrets }}
   secrets.py: |
@@ -252,14 +307,14 @@ spec:
             supplementalGroups: [65534]
             seccompProfile:
               type: RuntimeDefault
-          {{- with $affinityName }}
+          {{- with $affinity }}
           affinity:
             podAffinity:
               requiredDuringSchedulingIgnoredDuringExecution:
                 - topologyKey: kubernetes.io/hostname
                   labelSelector:
                     matchLabels:
-                      app.kubernetes.io/name: {{ . }}
+                      {{- toYaml . | nindent 22 }}
                       app.kubernetes.io/instance: {{ $.Release.Name }}
           {{- end }}
           {{- if $copies }}
@@ -391,43 +446,78 @@ spec:
                 - name: backup
                   mountPath: /backup
             {{- end }}
-            {{- if $attachments }}
-            # After the databases, so the copy holds every blob they refer to.
-            - name: attachments
-              image: "{{ $b.rcloneImage.repository }}:{{ $b.rcloneImage.tag }}"
-              imagePullPolicy: {{ $b.rcloneImage.pullPolicy }}
+            {{- if $tuwunel }}
+            # As Tuwunel's user. Asks for a new online backup and waits for it,
+            # then copies the backups volume and the uploaded media.
+            - name: tuwunel
+              image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
+              imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
               command:
                 - /bin/sh
                 - -c
                 - >-
-                  mkdir -p /backup/attachments/bucket
-                  && rclone copy "raven:$BUCKET" /backup/attachments/bucket --stats-one-line --stats 60s
-                  && date -u +%Y-%m-%dT%H:%M:%SZ > /backup/attachments/COPIED_AT
-                  && echo "backup: copied the $BUCKET bucket"
-                  || { echo "backup: FAILED: could not copy the $BUCKET bucket from $RCLONE_CONFIG_RAVEN_ENDPOINT" >&2; exit 1; }
+                  python3 /scripts/tuwunel-backup.py /var/lib/tuwunel-backups {{ .Values.tuwunel.backup.keep | int }}
+                  && python3 /scripts/copy.py files /var/lib/tuwunel-backups /backup/tuwunel/database
+                  && python3 /scripts/copy.py files /var/lib/tuwunel/media /backup/tuwunel/media
+              securityContext:
+                runAsUser: 1000
+                runAsGroup: 1000
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                # Read-write, for the request file.
+                - name: tuwunel-backups
+                  mountPath: /var/lib/tuwunel-backups
+                - name: tuwunel-data
+                  mountPath: /var/lib/tuwunel
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+            {{- end }}
+            {{- if $attachments }}
+            # After the databases, so the copy holds every blob they refer to.
+            {{- include "opengovmail.backupBucket" (dict "name" "attachments" "dir" "/backup/attachments" "image" $b.rcloneImage "resources" $b.resources
+                  "env" (list (dict "name" "BUCKET" "value" .Values.raven.blobStorage.bucket))
+                  "endpoint" $s3Endpoint "region" .Values.raven.blobStorage.region
+                  "secret" $seaweedfsSecret "accessKey" "accessKey" "secretKey" "secretKey") | nindent 12 }}
+            {{- end }}
+            {{- if $nextcloud }}
+            # A pg_dump, in the image of Nextcloud's own Postgres so the versions match.
+            - name: nextcloud-database
+              image: "{{ .Values.nextcloudDeps.postgres.image.repository }}:{{ .Values.nextcloudDeps.postgres.image.tag }}"
+              imagePullPolicy: {{ .Values.nextcloudDeps.postgres.image.pullPolicy }}
+              command:
+                - /bin/sh
+                - -c
+                - >-
+                  mkdir -p /backup/nextcloud-database
+                  && pg_dump --format=custom --file=/backup/nextcloud-database/nextcloud.dump
+                  && pg_restore --list /backup/nextcloud-database/nextcloud.dump > /dev/null
+                  && date -u +%Y-%m-%dT%H:%M:%SZ > /backup/nextcloud-database/COPIED_AT
+                  && echo "backup: dumped the $PGDATABASE database"
+                  || { echo "backup: FAILED: could not dump the $PGDATABASE database from $PGHOST" >&2; exit 1; }
               env:
-                - name: BUCKET
-                  value: {{ .Values.raven.blobStorage.bucket | quote }}
-                - name: RCLONE_CONFIG
-                  value: /tmp/rclone.conf
-                - name: RCLONE_CONFIG_RAVEN_TYPE
-                  value: s3
-                - name: RCLONE_CONFIG_RAVEN_PROVIDER
-                  value: SeaweedFS
-                - name: RCLONE_CONFIG_RAVEN_ENDPOINT
-                  value: {{ $s3Endpoint | quote }}
-                - name: RCLONE_CONFIG_RAVEN_REGION
-                  value: {{ .Values.raven.blobStorage.region | quote }}
-                - name: RCLONE_CONFIG_RAVEN_ACCESS_KEY_ID
+                - name: PGHOST
+                  value: {{ .Values.nextcloudDeps.postgres.serviceName | quote }}
+                - name: PGDATABASE
+                  value: {{ .Values.nextcloudDeps.postgres.database | quote }}
+                - name: PGUSER
+                  value: {{ .Values.nextcloudDeps.postgres.user | quote }}
+                - name: PGPASSWORD
                   valueFrom:
                     secretKeyRef:
-                      name: {{ $seaweedfsSecret }}
-                      key: accessKey
-                - name: RCLONE_CONFIG_RAVEN_SECRET_ACCESS_KEY
-                  valueFrom:
-                    secretKeyRef:
-                      name: {{ $seaweedfsSecret }}
-                      key: secretKey
+                      name: {{ .Values.nextcloudDeps.postgres.secretName }}
+                      key: password
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities:
@@ -438,8 +528,54 @@ spec:
               volumeMounts:
                 - name: backup
                   mountPath: /backup
-                - name: tmp
-                  mountPath: /tmp
+            # As Nextcloud's user (www-data), after the database. The app code
+            # under html isn't copied, because the image puts it back.
+            - name: nextcloud-volume
+              image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
+              imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              command:
+                - /bin/sh
+                - -c
+                - >-
+                  for d in config custom_apps themes; do
+                  python3 /scripts/copy.py files "/nextcloud/{{ $nc.app }}$d" "/backup/nextcloud-volume/$d" || exit 1;
+                  done
+                  && python3 /scripts/copy.py files "{{ ternary "/nextcloud-data" "/nextcloud" (hasKey $nc "dataClaim") }}/{{ $nc.data }}" /backup/nextcloud-volume/data
+              securityContext:
+                runAsUser: 33
+                runAsGroup: 33
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: nextcloud
+                  mountPath: /nextcloud
+                  readOnly: true
+                {{- if hasKey $nc "dataClaim" }}
+                - name: nextcloud-data
+                  mountPath: /nextcloud-data
+                  readOnly: true
+                {{- end }}
+                - name: backup
+                  mountPath: /backup
+            {{- end }}
+            {{- if $nextcloudFiles }}
+            # Right after Nextcloud's database and volume, which name the objects.
+            {{- include "opengovmail.backupBucket" (dict "name" "nextcloud-files" "dir" "/backup/nextcloud-files" "image" $b.rcloneImage "resources" $b.resources
+                  "env" (list
+                    (dict "name" "BUCKET" "valueFrom" (dict "secretKeyRef" (dict "name" $nc.secret "key" $nc.keys.bucket)))
+                    (dict "name" "NEXTCLOUD_S3_HOST" "valueFrom" (dict "secretKeyRef" (dict "name" $nc.secret "key" $nc.keys.host))))
+                  "endpoint" $nc.endpoint "region" $nc.region
+                  "secret" $nc.secret "accessKey" $nc.keys.accessKey "secretKey" $nc.keys.secretKey) | nindent 12 }}
             {{- end }}
           {{- end }}
           containers:
@@ -518,6 +654,27 @@ spec:
                 claimName: {{ $dkimClaim }}
                 readOnly: true
             {{- end }}
+            {{- if $nextcloud }}
+            - name: nextcloud
+              persistentVolumeClaim:
+                claimName: {{ $nc.claim }}
+                readOnly: true
+            {{- if hasKey $nc "dataClaim" }}
+            - name: nextcloud-data
+              persistentVolumeClaim:
+                claimName: {{ $nc.dataClaim }}
+                readOnly: true
+            {{- end }}
+            {{- end }}
+            {{- if $tuwunel }}
+            - name: tuwunel-backups
+              persistentVolumeClaim:
+                claimName: backups-{{ $tuwunelFullname }}-0
+            - name: tuwunel-data
+              persistentVolumeClaim:
+                claimName: data-{{ $tuwunelFullname }}-0
+                readOnly: true
+            {{- end }}
             {{- if $secrets }}
             - name: kube-api
               projected:
@@ -531,4 +688,59 @@ spec:
                         - key: ca.crt
                           path: ca.crt
             {{- end }}
+{{- end }}
+
+{{- /*
+An init container that copies an S3 bucket to <dir>/bucket with rclone, then
+records when. Takes a dict: name, dir, image, resources, env (sets BUCKET and
+anything endpoint refers to), endpoint, region, and secret with the names of
+its accessKey and secretKey keys.
+*/}}
+{{- define "opengovmail.backupBucket" -}}
+- name: {{ .name }}
+  image: "{{ .image.repository }}:{{ .image.tag }}"
+  imagePullPolicy: {{ .image.pullPolicy }}
+  command:
+    - /bin/sh
+    - -c
+    - >-
+      mkdir -p {{ .dir }}/bucket
+      && rclone copy "s3:$BUCKET" {{ .dir }}/bucket --stats-one-line --stats 60s
+      && date -u +%Y-%m-%dT%H:%M:%SZ > {{ .dir }}/COPIED_AT
+      && echo "backup: copied the $BUCKET bucket"
+      || { echo "backup: FAILED: could not copy the $BUCKET bucket from $RCLONE_CONFIG_S3_ENDPOINT" >&2; exit 1; }
+  env:
+    {{- toYaml .env | nindent 4 }}
+    - name: RCLONE_CONFIG
+      value: /tmp/rclone.conf
+    - name: RCLONE_CONFIG_S3_TYPE
+      value: s3
+    - name: RCLONE_CONFIG_S3_PROVIDER
+      value: SeaweedFS
+    - name: RCLONE_CONFIG_S3_ENDPOINT
+      value: {{ .endpoint | quote }}
+    - name: RCLONE_CONFIG_S3_REGION
+      value: {{ .region | quote }}
+    - name: RCLONE_CONFIG_S3_ACCESS_KEY_ID
+      valueFrom:
+        secretKeyRef:
+          name: {{ .secret }}
+          key: {{ .accessKey }}
+    - name: RCLONE_CONFIG_S3_SECRET_ACCESS_KEY
+      valueFrom:
+        secretKeyRef:
+          name: {{ .secret }}
+          key: {{ .secretKey }}
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    readOnlyRootFilesystem: true
+  resources:
+    {{- toYaml .resources | nindent 4 }}
+  volumeMounts:
+    - name: backup
+      mountPath: /backup
+    - name: tmp
+      mountPath: /tmp
 {{- end }}

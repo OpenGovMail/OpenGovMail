@@ -45,6 +45,12 @@ data:
     [global.database.backup]
     path = "/var/lib/tuwunel-backups"
     keep = {{ .Values.backup.keep }}
+    {{- if .Values.backup.trigger.enabled }}
+
+    # The backup-trigger sidecar sends SIGUSR2 when a backup is requested.
+    [global.admin]
+    signal_execute = ["server backup-database"]
+    {{- end }}
     {{- end }}
     {{- if .Values.oidc.enabled }}
 

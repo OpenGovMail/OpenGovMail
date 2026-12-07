@@ -158,8 +158,8 @@ jobs:
           fi
           # Every volume the pod mounts and every Secret its Role names is one the
           # chart renders, and the Role allows nothing but get.
-          full=$(helm template ci "$CHART" -f "$CHART/values-example.yaml" "${secrets[@]}" "${enable[@]}" \
-            --set nextcloud.enabled=true --set tuwunel.enabled=true)
+          every=(-f "$CHART/values-example.yaml" "${secrets[@]}" "${enable[@]}" --set nextcloud.enabled=true --set tuwunel.enabled=true)
+          full=$(helm template ci "$CHART" "${every[@]}")
           role=$(yq -N 'select(.kind == "Role" and .metadata.name == "ci-backup")' <<<"$full")
           verbs=$(yq -N '[.rules[].verbs[]] | join(",")' <<<"$role")
           [ "$verbs" = get ] || { echo "::error::The backup Role allows '$verbs', want only get"; exit 1; }
@@ -174,12 +174,25 @@ jobs:
           for claim in $(yq -N "$cj | .volumes[].persistentVolumeClaim.claimName | select(. != null)" <<<"$full"); do
             grep -qxF "$claim" <<<"$claims" || { echo "::error::The backup pod mounts $claim, which the chart doesn't create"; exit 1; }
           done
-          for copy in mail thunderid dkim secrets; do
-            only=$(helm template ci "$CHART" "${base[@]}" "${enable[@]}" --set "backup.$copy.enabled=false" \
+          # With Nextcloud and Tuwunel too: Nextcloud's database, volume and bucket last,
+          # back to back,
+          # each copy as its owner, and Tuwunel's sidecar that starts its backup.
+          pod=$(yq -N "$cj" <<<"$full")
+          order=$(yq -N '[.initContainers[].name] | join(",")' <<<"$pod")
+          want=raven-databases,thunderid,dkim-keys,secrets,tuwunel,attachments,nextcloud-database,nextcloud-volume,nextcloud-files
+          [ "$order" = "$want" ] || { echo "::error::Backup init containers are '$order', want $want"; exit 1; }
+          users=$(yq -N '[.initContainers[] | .securityContext.runAsUser // ""] | join(",")' <<<"$pod")
+          [ "$users" = ",10001,999,,1000,,,33," ] || { echo "::error::Backup init containers run as '$users', want ,10001,999,,1000,,,33,"; exit 1; }
+          tuwunel=$(yq -N 'select(.kind == "StatefulSet" and .metadata.name == "ci-tuwunel") | .spec.template.spec' <<<"$full")
+          trigger=$(yq -N '[.shareProcessNamespace, (.containers[] | select(.name == "backup-trigger") | .name)] | join(",")' <<<"$tuwunel")
+          [ "$trigger" = "true,backup-trigger" ] || { echo "::error::Tuwunel's pod needs shareProcessNamespace and the backup-trigger sidecar, got '$trigger'"; exit 1; }
+          for copy in mail thunderid dkim nextcloud tuwunel secrets; do
+            only=$(helm template ci "$CHART" "${every[@]}" --set "backup.$copy.enabled=false" \
               --show-only templates/backup-cronjob.yaml)
             case $copy in
               mail) gone='raven-databases attachments' ;;
               dkim) gone=dkim-keys ;;
+              nextcloud) gone='nextcloud-database nextcloud-volume nextcloud-files' ;;
               *) gone=$copy ;;
             esac
             for c in $gone; do
@@ -188,14 +201,15 @@ jobs:
               fi
             done
           done
-          none=(--set backup.mail.enabled=false --set backup.thunderid.enabled=false --set backup.dkim.enabled=false --set backup.secrets.enabled=false)
-          out=$(helm template ci "$CHART" "${base[@]}" "${enable[@]}" "${none[@]}" \
+          none=(--set backup.mail.enabled=false --set backup.thunderid.enabled=false --set backup.dkim.enabled=false
+                --set backup.nextcloud.enabled=false --set backup.tuwunel.enabled=false --set backup.secrets.enabled=false)
+          out=$(helm template ci "$CHART" "${every[@]}" "${none[@]}" \
               --show-only templates/backup-cronjob.yaml)
           if grep -qE 'initContainers|kind: (ServiceAccount|Role)' <<<"$out"; then
             echo "::error::With every copy off, the backup should render no copy and no ServiceAccount"; exit 1
           fi
-          for off in thunderid.persistence.enabled opendkim.persistence.enabled; do
-            if helm template ci "$CHART" "${base[@]}" "${enable[@]}" --set "$off=false" > /dev/null 2>&1; then
+          for off in thunderid.persistence.enabled opendkim.persistence.enabled nextcloud.persistence.enabled tuwunel.backup.trigger.enabled; do
+            if helm template ci "$CHART" "${every[@]}" --set "$off=false" > /dev/null 2>&1; then
               echo "::error::Backups with $off false should fail to render"; exit 1
             fi
           done
