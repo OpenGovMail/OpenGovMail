@@ -127,7 +127,7 @@ To set up signing with an SSH or GPG key, follow [Signing commits](https://docs.
 
 1. Open a draft pull request early, so maintainers can follow along and help.
 2. Give it a Conventional Commit title, and fill in the pull request template, including how you tested the change. Link the issue in the description with `Closes #<number>`, `Fixes #<number>` or `Part of #<number>`.
-3. Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for any change users would notice. If your pull request changes `charts/` or `services/` without one, the Changelog workflow shows a warning. It doesn't fail. If users won't notice the change, a maintainer adds the `no-changelog` label, which turns the warning off. Pull requests from Dependabot, and pull requests with a `docs:`, `ci:` or `test:` title, aren't checked.
+3. Don't edit [CHANGELOG.md](CHANGELOG.md). The maintainer who prepares the next release writes the entries from the merged pull requests. If users will notice your change, say what changes for them, and anything they need to do, in the pull request description.
 4. Mark it ready for review when CI passes.
 
 The Pull Request workflow checks the title and the linked issue, and its failure message says what to fix. The types it allows are `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` and `revert`. A scope is optional. The scopes it allows are listed in [.github/workflows/pull-request.yml](.github/workflows/pull-request.yml). The check runs the workflow from `main`, so a scope that you add to the list works after that change merges. Dependabot and `chore(release)` pull requests don't need an issue.
@@ -172,7 +172,7 @@ A downstream patch that fixes a bug or would help other installs belongs upstrea
 
 Releases follow [Semantic Versioning](https://semver.org/). The chart version and the Postfix and OpenDKIM image tags move together. A maintainer prepares each release in a pull request titled `chore(release): prepare v<version>` that:
 
-1. Moves the `[Unreleased]` entries in [CHANGELOG.md](CHANGELOG.md) under the new version, and updates the compare links.
+1. Adds the new version to [CHANGELOG.md](CHANGELOG.md), with an entry for each pull request merged since the last release that users will notice, and updates the compare links.
 2. Sets `version` and `appVersion` in [charts/opengovmail/Chart.yaml](charts/opengovmail/Chart.yaml).
 3. Pins `image.tag` in the Postfix and OpenDKIM subcharts to the new version.
 

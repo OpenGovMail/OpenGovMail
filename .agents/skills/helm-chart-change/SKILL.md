@@ -51,9 +51,7 @@ The chart lives in `charts/opengovmail/`. Local subcharts are in `charts/opengov
    - The chart generates passwords and keys on every offline render. The script renders each side twice and shows only the values that differ between the two renders as `<generated>`. Fixed settings, including fixed values in Secrets, stay visible.
    - Extra arguments go to `helm template`. For example, add `--set <name>.enabled=true` to render an optional service.
 
-6. **Add a changelog entry.** If users will notice the change, add it under `[Unreleased]` in `CHANGELOG.md`, in the `Added`, `Changed` or `Fixed` group. Link the pull request.
-
-7. **Say what you couldn't test.** Lint and render don't prove the service works. Running it end to end needs a test server, as described in [docs/how-to/run-local-build.md](../../../docs/how-to/run-local-build.md). If you didn't run it there, say so in the pull request.
+6. **Say what you couldn't test.** Lint and render don't prove the service works. Running it end to end needs a test server, as described in [docs/how-to/run-local-build.md](../../../docs/how-to/run-local-build.md). If you didn't run it there, say so in the pull request.
 
 ## Done when
 
@@ -61,5 +59,5 @@ The chart lives in `charts/opengovmail/`. Local subcharts are in `charts/opengov
 - [ ] Both `helm template` commands render without errors
 - [ ] The rendered diff contains only the intended changes
 - [ ] New or changed values are documented in the subchart README and `docs/reference/helm-values.md`
-- [ ] `CHANGELOG.md` has an `[Unreleased]` entry if users will notice the change
+- [ ] `CHANGELOG.md` is unchanged. The maintainer adds the entry at release time
 - [ ] No real domains, IP addresses or secrets were added
