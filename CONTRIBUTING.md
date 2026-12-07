@@ -192,7 +192,7 @@ A release with breaking changes says so in the changelog, with the steps users n
 
 ### Vulnerabilities in images
 
-CI scans every image it builds with Trivy, on pull requests too. A CRITICAL vulnerability that has a fix fails the build, and the image isn't pushed. Every Monday, the Trivy Image Scan workflow also rescans the published `latest` image and the newest release of each image, and lists what it finds in the Security tab, under Code scanning.
+CI scans every image it builds with Trivy, on pull requests too. A CRITICAL vulnerability that has a fix fails the build, and the image isn't pushed. Every Monday, the Build and Push Docker Images workflow rebuilds `latest` without the layer cache, so it picks up fixed Debian packages. Release tags and manual runs also build without the cache. Later on Monday, the Trivy Image Scan workflow also rescans the published `latest` image and the newest release of each image, and lists what it finds in the Security tab, under Code scanning.
 
 When a scan finds a vulnerability:
 

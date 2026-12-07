@@ -11,13 +11,17 @@ on:
       - 'services/**'
       - '.github/workflows/build-and-push-images.yml'
   workflow_dispatch:
+  # Weekly, before the image scan, so latest picks up Debian security fixes.
+  schedule:
+    - cron: '17 2 * * 1'
   # The Release workflow calls this one for a release tag (v0.4.0), which builds
   # every image as 0.4.0. Not v.0.4.0: semver can't parse it.
   workflow_call:
 
-# A new push to a pull request cancels its build in progress.
+# A new push to a pull request cancels its build in progress. The event name
+# keeps a push from cancelling a pending weekly run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -48,7 +52,7 @@ jobs:
       # rebuilds every image, so the change is tested.
       - name: Detect changed files
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        if: github.ref_type == 'branch'
+        if: github.ref_type == 'branch' && (github.event_name == 'push' || github.event_name == 'pull_request')
         id: changes
         with:
           filters: |
@@ -62,13 +66,14 @@ jobs:
               - 'services/metadata-service/**'
               - '.github/workflows/build-and-push-images.yml'
 
-      # A release tag builds every image. Otherwise, only the changed ones.
+      # A release tag, the weekly run and a manual run build every image.
+      # Otherwise, only the changed ones.
       - name: List the images to build
         id: services
         env:
           CHANGED: ${{ steps.changes.outputs.changes }}
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
+          if [ "$GITHUB_REF_TYPE" = tag ] || [ "$GITHUB_EVENT_NAME" = schedule ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             echo 'list=["smtp","dkim","metadata-service"]' >> "$GITHUB_OUTPUT"
           else
             echo "list=${CHANGED:-[]}" >> "$GITHUB_OUTPUT"
@@ -92,6 +97,9 @@ jobs:
       # smtp and dkim build from services/ and copy from their own folder in it.
       CONTEXT: ${{ (matrix.service == 'smtp' || matrix.service == 'dkim') && 'services' || format('services/{0}', matrix.service) }}
       SCAN_TAG: local/opengovmail-${{ matrix.service }}:scan
+      # Only pushes to main and pull requests reuse cached layers. Other builds
+      # rerun apt-get upgrade, so they get current Debian packages.
+      CACHE_FROM: ${{ github.ref_type == 'branch' && (github.event_name == 'push' || github.event_name == 'pull_request') && 'type=gha' || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -118,7 +126,7 @@ jobs:
           flavor: latest=false
           tags: |
             type=ref,event=branch
-            type=sha,prefix={{branch}}-,enable=${{ github.ref_type == 'branch' && github.event_name != 'pull_request' }}
+            type=sha,prefix={{branch}}-,enable=${{ github.ref_type == 'branch' && github.event_name == 'push' }}
             type=ref,event=pr
             type=semver,pattern={{version}}
             type=raw,value=latest,enable={{is_default_branch}}
@@ -133,7 +141,7 @@ jobs:
           load: true
           tags: ${{ env.SCAN_TAG }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
+          cache-from: ${{ env.CACHE_FROM }}
 
       # Fails on a CRITICAL vulnerability that has a fix, which stops the push.
       # Accept a finding by adding it to .trivyignore with a reason and an expiry date.
@@ -161,7 +169,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
+          cache-from: ${{ env.CACHE_FROM }}
           cache-to: type=gha,mode=max
           provenance: mode=max
           sbom: true
