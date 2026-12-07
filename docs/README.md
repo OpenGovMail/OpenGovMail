@@ -26,6 +26,7 @@ OpenGovMail is installed with its Helm chart on Kubernetes. Start with the [quic
 
 - [Overview of the architecture](concepts/architecture.md)
 - [Identity and users](concepts/identity-and-users.md)
+- [Backups](concepts/backups.md)
 - [Feature list](FEATURE_LIST.md)
 
 ## Reference
