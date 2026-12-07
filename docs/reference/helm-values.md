@@ -79,6 +79,8 @@ Backups are off by default. To turn them on, you create a Secret with the keys `
 | `backup.timeZone` | The time zone of the schedule. Empty uses the time zone of the cluster. | `Europe/Berlin` |
 | `backup.repository` | The restic repository, on S3-compatible storage off the node. Create its bucket first: with some storage, such as SeaweedFS and AWS S3, restic retries a missing bucket for about 15 minutes, then the run fails. | `s3:https://s3.example.com/opengovmail-backups` |
 | `backup.existingSecret` | The Secret that holds the restic password and the S3 access keys. Every key in it goes to restic as an environment variable, so you can add settings such as `AWS_DEFAULT_REGION`. | `opengovmail-backup` |
+| `backup.mail.enabled` | Back up Raven's mailboxes and the attachments bucket, when Raven is on. The backup runs on the node of the Raven pod, and needs free disk space there for a copy of the attachments. It copies attachments from the bundled SeaweedFS only. | `true` |
+| `backup.timeoutSeconds` | The longest a backup can take, including the time it waits to start, before it fails. | `21600` |
 | `backup.retention.daily`, `backup.retention.weekly`, `backup.retention.monthly` | How many daily, weekly and monthly snapshots to keep after each backup. At least one must be more than 0. | `7`, `4`, `6` |
 
 ## Secrets

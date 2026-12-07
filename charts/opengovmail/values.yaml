@@ -713,9 +713,29 @@ backup:
     daily: 7
     weekly: 4
     monthly: 6
+  # A run that takes longer fails. Includes time spent waiting to be scheduled.
+  timeoutSeconds: 21600
+  # Raven's mailboxes and their attachments, when raven.enabled. The databases are
+  # copied with the SQLite online backup, then the attachments bucket. The Job runs
+  # on the Raven pod's node, because the Raven volume is ReadWriteOnce. Attachments
+  # are copied from the bundled SeaweedFS, so this needs seaweedfs.enabled.
+  # The attachments are copied to the node's disk before restic sends them, so the
+  # node needs free space for them during a run.
+  mail:
+    enabled: true
   image:
     repository: restic/restic
     tag: "0.20.0"
+    pullPolicy: IfNotPresent
+  # Copies the SQLite databases, with Python's sqlite3 module.
+  sqliteImage:
+    repository: python
+    tag: "3.15-alpine"
+    pullPolicy: IfNotPresent
+  # Copies the attachments bucket.
+  rcloneImage:
+    repository: rclone/rclone
+    tag: "1.76.0"
     pullPolicy: IfNotPresent
   resources:
     requests: {cpu: 50m, memory: 128Mi}
