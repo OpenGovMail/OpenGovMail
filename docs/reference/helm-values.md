@@ -68,6 +68,19 @@ Give secrets on the command line. Do not put them in the values file. Read [Secr
 | `tuwunel.matrixRtc.enabled` | Run LiveKit for Matrix calls. | `false` |
 | `tuwunelDeps.registerJob.allowedUserTypes` | ThunderID user types that can sign in to Matrix. | `["Person"]` |
 
+## Backups
+
+Backups are off by default. To turn them on, you create a Secret with the keys `RESTIC_PASSWORD`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, and set `backup.enabled`, `backup.repository` and `backup.existingSecret`. Keep a copy of `RESTIC_PASSWORD` outside the cluster. Without it, nobody can read the backups.
+
+| Field | Description | Example |
+|---|---|---|
+| `backup.enabled` | Run scheduled backups. | `false` |
+| `backup.schedule` | When backups run, as a cron schedule. | `0 3 * * *` |
+| `backup.timeZone` | The time zone of the schedule. Empty uses the time zone of the cluster. | `Europe/Berlin` |
+| `backup.repository` | The restic repository, on S3-compatible storage off the node. Create its bucket first: with some storage, such as SeaweedFS and AWS S3, restic retries a missing bucket for about 15 minutes, then the run fails. | `s3:https://s3.example.com/opengovmail-backups` |
+| `backup.existingSecret` | The Secret that holds the restic password and the S3 access keys. Every key in it goes to restic as an environment variable, so you can add settings such as `AWS_DEFAULT_REGION`. | `opengovmail-backup` |
+| `backup.retention.daily`, `backup.retention.weekly`, `backup.retention.monthly` | How many daily, weekly and monthly snapshots to keep after each backup. At least one must be more than 0. | `7`, `4`, `6` |
+
 ## Secrets
 
 Give these values with `--set` or `--set-string`. Or put them in a values file that you do not commit.

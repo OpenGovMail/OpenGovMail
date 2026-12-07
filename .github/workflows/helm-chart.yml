@@ -67,7 +67,9 @@ jobs:
         run: |
           read -ra secrets <<<"$SECRETS"
           optional=(--set valkey.enabled=true --set unbound.enabled=true --set rspamd.enabled=true
-                    --set tuwunel.enabled=true --set nextcloud.enabled=true)
+                    --set tuwunel.enabled=true --set nextcloud.enabled=true
+                    --set backup.enabled=true --set backup.repository=s3:https://s3.example.com/opengovmail-backups
+                    --set backup.existingSecret=opengovmail-backup)
           cases=(default example all)
           for version in $KUBE_VERSIONS; do
             for case in "${cases[@]}"; do
@@ -102,3 +104,37 @@ jobs:
               --set unbound.configuration= > /dev/null 2>&1; then
             echo "::error::An empty unbound.configuration should fail to render"; exit 1
           fi
+
+      # The backup scripts are plain files, so CI can lint them.
+      - name: Lint backup scripts
+        run: |
+          shopt -s nullglob
+          shellcheck charts/opengovmail/files/backup/*.sh
+          for f in charts/opengovmail/files/backup/*.py; do python3 -m py_compile "$f"; done
+
+      # Backups are off by default. Check that the defaults render no backup
+      # resources, that turning them on without a repository or Secret fails, and
+      # that the Job runs as non-root with a read-only root filesystem.
+      - name: Render backups
+        run: |
+          set -euo pipefail
+          read -ra secrets <<<"$SECRETS"
+          base=(--set global.domain=example.com "${secrets[@]}")
+          out=$(helm template ci "$CHART" "${base[@]}")
+          if grep -qF 'app.kubernetes.io/component: backup' <<<"$out"; then
+            echo "::error::The default values should render no backup resources"; exit 1
+          fi
+          for missing in repository existingSecret; do
+            args=(--set backup.enabled=true --set backup.repository=s3:https://s3.example.com/b --set backup.existingSecret=ci-backup-secret)
+            args+=(--set "backup.$missing=")
+            if helm template ci "$CHART" "${base[@]}" "${args[@]}" > /dev/null 2>&1; then
+              echo "::error::backup.enabled without backup.$missing should fail to render"; exit 1
+            fi
+          done
+          enable=(--set backup.enabled=true --set backup.repository=s3:https://s3.example.com/b --set backup.existingSecret=ci-backup-secret)
+          out=$(helm template ci "$CHART" "${base[@]}" "${enable[@]}" --show-only templates/backup-cronjob.yaml)
+          for want in 'kind: CronJob' 'concurrencyPolicy: Forbid' 'runAsNonRoot: true' \
+              'readOnlyRootFilesystem: true' 'allowPrivilegeEscalation: false' 'name: ci-backup-secret' \
+              'value: "7"' 'value: "4"' 'value: "6"'; do
+            grep -qF -- "$want" <<<"$out" || { echo "::error::Backup render is missing: $want"; exit 1; }
+          done
