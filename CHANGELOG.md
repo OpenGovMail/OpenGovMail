@@ -7,32 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-07
+
 ### Added
 
 - `PRIVACY.md`, a privacy and data protection statement, and an acceptable-use section in `SECURITY.md` ([#460](https://github.com/OpenGovMail/OpenGovMail/issues/460)).
 - The CI signs every image it publishes from `main` and from release tags with cosign keyless signing, and attaches an SBOM and full build provenance. [Verify the OpenGovMail images](docs/how-to/verify-images.md) shows how to check them ([#442](https://github.com/OpenGovMail/OpenGovMail/issues/442)).
 - Each release publishes the chart to `oci://ghcr.io/opengovmail/charts/opengovmail`, with the ThunderID and Nextcloud charts in it. The installation, quickstart and upgrade guides install from it with `--version`, so you no longer clone the repository or run `helm dependency build` ([#440](https://github.com/OpenGovMail/OpenGovMail/issues/440)).
+- Scheduled backups to S3-compatible storage with restic, off by default. Each run sends one encrypted snapshot of the mailboxes and attachments, ThunderID's data, the DKIM keys, the Secrets the chart generates, and Nextcloud and Tuwunel when they're on. Set `backup.enabled`, `backup.repository` and `backup.existingSecret`, and create the bucket first. [Backups](docs/concepts/backups.md) explains what a run copies. Until Raven sets a busy timeout ([OpenGovMail/raven#337](https://github.com/OpenGovMail/raven/issues/337)), a delivery that arrives while its mailbox is copied can fail ([#475](https://github.com/OpenGovMail/OpenGovMail/issues/475), [#476](https://github.com/OpenGovMail/OpenGovMail/issues/476), [#477](https://github.com/OpenGovMail/OpenGovMail/issues/477), [#478](https://github.com/OpenGovMail/OpenGovMail/issues/478)).
 
 ### Changed
 
 - Unbound runs as a non-root user with every capability dropped, using the maintained `klutchell/unbound:1.26.2` image instead of the unmaintained `mvance/unbound:latest`. The pod sets the safe sysctl `net.ipv4.ip_unprivileged_port_start=53`, so Unbound still listens on port 53. A custom `unbound.configuration` that sets `chroot`, `username` or paths under `/opt/unbound` needs updating, and `unbound.configuration` can no longer be empty ([#428](https://github.com/OpenGovMail/OpenGovMail/issues/428)).
 - Valkey replaces Redis. In your values, rename `redis` to `valkey`, `rspamd.dependencies.redis` to `rspamd.dependencies.valkey` and `nextcloudDeps.redis` to `nextcloudDeps.valkey`. Valkey starts on a new volume, so Rspamd's learned Bayes data starts empty, and the old `data-<release>-redis-0` PVC has to be deleted by hand ([#459](https://github.com/OpenGovMail/OpenGovMail/issues/459)).
+- OpenDKIM, SeaweedFS, Raven, Postfix and ThunderID run with a read-only root filesystem, and the Postfix and Raven pods use the `RuntimeDefault` seccomp profile. What they write goes to their volumes or to new `emptyDir` volumes. Postfix gets a `prepare-dirs` init container that sets up its folders ([#483](https://github.com/OpenGovMail/OpenGovMail/issues/483)).
+- ThunderID reads the direct auth secret from the Raven Secret (`opengovmail-raven-idp`) instead of from its ConfigMap, where anyone who could read ConfigMaps could see it. Set only `global.ravenIdp.directAuthSecret`, and only on a first install. You no longer pass `thunderid.configuration.server.security.directAuthSecret`, on install or on upgrade. Passing the same value as before still works ([#484](https://github.com/OpenGovMail/OpenGovMail/issues/484)).
+- Postfix still starts as root, because Postfix can't run any other way, but root in its container keeps only the capabilities Postfix needs (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID`, `SETGID`, `SYS_CHROOT` and `NET_BIND_SERVICE`), and privilege escalation is off ([#485](https://github.com/OpenGovMail/OpenGovMail/issues/485)).
+- With Tuwunel on, its pod gets a small `backup-trigger` sidecar and `shareProcessNamespace`, and its config runs a database backup on `SIGUSR2`, so Tuwunel restarts once on upgrade. If you don't back up Tuwunel, `tuwunel.backup.trigger.enabled: false` leaves the sidecar out ([#478](https://github.com/OpenGovMail/OpenGovMail/issues/478)).
+- The postfix (`opengovmail-smtp`) and opendkim (`opengovmail-dkim`) images are pinned to `0.7.0`.
 
 ### Removed
 
 - The Docker Compose setup: the Compose files, the config generators in `services/config-scripts/`, `conf/opengovmail.yaml` and the scripts in `scripts/`. Install with the Helm chart ([#455](https://github.com/OpenGovMail/OpenGovMail/issues/455)).
 - The `opengovmail-certbot` image. The chart gets certificates from cert-manager ([#455](https://github.com/OpenGovMail/OpenGovMail/issues/455)).
 
-### Changed
-
-- OpenDKIM, SeaweedFS, Raven, Postfix and ThunderID run with a read-only root filesystem, and the Postfix and Raven pods use the `RuntimeDefault` seccomp profile. What they write goes to their volumes or to new `emptyDir` volumes. Postfix gets a `prepare-dirs` init container that sets up its folders ([#483](https://github.com/OpenGovMail/OpenGovMail/issues/483)).
-- ThunderID reads the direct auth secret from the Raven Secret (`opengovmail-raven-idp`) instead of from its ConfigMap, where anyone who could read ConfigMaps could see it. Set only `global.ravenIdp.directAuthSecret`, and only on a first install. You no longer pass `thunderid.configuration.server.security.directAuthSecret`, on install or on upgrade. Passing the same value as before still works ([#484](https://github.com/OpenGovMail/OpenGovMail/issues/484)).
-- Postfix still starts as root, because Postfix can't run any other way, but root in its container keeps only the capabilities Postfix needs (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID`, `SETGID`, `SYS_CHROOT` and `NET_BIND_SERVICE`), and privilege escalation is off ([#485](https://github.com/OpenGovMail/OpenGovMail/issues/485)).
-
 ### Fixed
 
 - The `opengovmail-smtp` and `opengovmail-dkim` images install Debian security updates when they're built, so they no longer ship with known vulnerabilities in Kerberos, the MariaDB client, zlib and zstd ([#482](https://github.com/OpenGovMail/OpenGovMail/issues/482)).
 - `helm test` for OpenDKIM connects to the `opendkim` Service. It used the release-prefixed name, which no Service has, so the test always failed ([#453](https://github.com/OpenGovMail/OpenGovMail/pull/453)).
+- A fresh install with the bundled ThunderID and a Let's Encrypt certificate no longer hangs until Helm times out. The chart issues ThunderID's `thunderid-tls` certificate before ThunderID's setup job runs ([#417](https://github.com/OpenGovMail/OpenGovMail/pull/417)).
 
 ### Security
 
@@ -277,6 +280,7 @@ Raven into the repository.
 
 https://github.com/OpenGovMail/OpenGovMail/releases/tag/v0.1.0
 
-[unreleased]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.6.1...HEAD
+[unreleased]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.5.1...v0.6.0
