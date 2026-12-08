@@ -15,6 +15,10 @@ new host or secret reaches ThunderID on upgrade.
 {{- if not (and $claims.displayName $claims.email) }}
   {{- fail "nextcloudDeps.claims.displayName and nextcloudDeps.claims.email are required: the ThunderID user attributes Nextcloud shows as the name and uses as the email." }}
 {{- end }}
+{{- $groups := $claims.groups | default "groups" }}
+{{- if not (has $groups (list "groups" "ouId")) }}
+  {{- fail (printf "nextcloudDeps.claims.groups is %q; use groups for ThunderID groups or ouId for one group per organization unit." $groups) }}
+{{- end }}
 apiVersion: v1
 kind: Secret
 metadata:
@@ -33,9 +37,10 @@ data:
   clientSecret: {{ $clientSecret | b64enc | quote }}
   # Here because values files cannot be templated, and the hook needs the domain.
   discoveryUri: {{ printf "%s/.well-known/openid-configuration" $thunderUrl | b64enc | quote }}
-  # Claims the before-starting hook maps to the display name and email.
+  # Claims the before-starting hook maps to the display name, email and groups.
   mappingDisplayName: {{ $claims.displayName | b64enc | quote }}
   mappingEmail: {{ $claims.email | b64enc | quote }}
+  mappingGroups: {{ $groups | b64enc | quote }}
 ---
 {{- $job := .Values.nextcloudDeps.registerJob }}
 {{- /* Released under the profile scope, and in the ID token with the email. */}}
@@ -57,13 +62,14 @@ data:
       "pkceRequired" false
       "publicClient" false
       "tokenEndpointAuthMethod" "client_secret_post"
-      "scopes" (list "openid" "profile" "email" "group")
+      "scopes" (list "openid" "profile" "email" "group" "ou")
       "scopeClaims" (dict
         "profile" $profile
         "email" (list $claims.email "email_verified")
-        "group" (list "groups"))
+        "group" (list "groups")
+        "ou" (list "ouId"))
       "token" (dict
-        "idToken" (dict "userAttributes" (append $released "groups") "validityPeriod" 3600)
+        "idToken" (dict "userAttributes" (concat $released (list "groups" "ouId")) "validityPeriod" 3600)
         "accessToken" (dict "userAttributes" (list $claims.displayName $claims.email "groups") "validityPeriod" 3600)))))
 }}
 {{- /* user_oidc sends credentials in the body; basic fails only at the token

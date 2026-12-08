@@ -62,6 +62,7 @@ Give secrets on the command line. Do not put them in the values file. Read [Secr
 | `nextcloudDeps.turn.externalIP` | The node's public IP address, if it only has a private one. | `12.34.56.78` |
 | `nextcloudDeps.registerJob.allowedUserTypes` | ThunderID user types that can sign in to Nextcloud. | `["Person"]` |
 | `nextcloudDeps.claims` | ThunderID attributes Nextcloud reads for the display name, email address and other fields. | `{displayName: full_name, email: external_email}` |
+| `nextcloudDeps.claims.groups` | Where Nextcloud groups come from: `groups` for ThunderID groups, or `ouId` for one group for each organization unit. | `ouId` |
 | `tuwunel.enabled` | Run Tuwunel, the Matrix server. | `false` |
 | `tuwunel.serverName` | The part after the colon in Matrix IDs. Empty uses `global.domain`. You cannot change it after the first start. A change makes it necessary to delete the database. | `example.com` |
 | `tuwunel.host` | Matrix hostname. Empty uses `matrix.<serverName>`. | `matrix.example.com` |
