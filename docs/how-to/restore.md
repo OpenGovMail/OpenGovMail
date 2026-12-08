@@ -1,5 +1,7 @@
 # Restore OpenGovMail
 
+<!-- CI runs these steps with test/install/restore.sh. Change the script with this page. -->
+
 ## Overview
 
 This procedure restores OpenGovMail from a backup onto a new cluster, for example after the loss of a server. You install the chart again with the Secrets from the backup, stop the services, put back each volume and bucket, and start the services again. Users then sign in with the same accounts and passwords, and find their mail, files and chats as they were at the time of the backup.

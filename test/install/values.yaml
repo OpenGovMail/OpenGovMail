@@ -15,3 +15,11 @@ nextcloud:
   enabled: false
 tuwunel:
   enabled: false
+
+# The restore test backs up to a SeaweedFS S3 server in the restore-test
+# namespace (test/install/restore-test.yaml), outside the OpenGovMail namespace
+# that it deletes. The workflow creates the Secret.
+backup:
+  enabled: true
+  repository: s3:http://s3.restore-test.svc.cluster.local:8333/opengovmail-backups
+  existingSecret: opengovmail-backup

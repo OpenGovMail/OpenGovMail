@@ -74,7 +74,7 @@ Every OpenGovMail volume is ReadWriteOnce, so only one node can mount it at a ti
 
 The recovery point objective (RPO) is how much recent data you can lose. It follows the backup schedule: with a daily backup, a restore brings back the state of up to 24 hours earlier. To lose less, run backups more often.
 
-The recovery time objective (RTO) is how long a restore can take. It depends on the size of your mailboxes and attachments, the speed of your storage and network, and the time to set up a new cluster, so OpenGovMail doesn't fix one for you. Set a target for your deployment, and measure it with a [test restore](../how-to/restore.md) before you rely on it. The project's own CI also tests a full restore, as [issue #480](https://github.com/OpenGovMail/OpenGovMail/issues/480) tracks.
+The recovery time objective (RTO) is how long a restore can take. It depends on the size of your mailboxes and attachments, the speed of your storage and network, and the time to set up a new cluster, so OpenGovMail doesn't fix one for you. Set a target for your deployment, and measure it with a [test restore](../how-to/restore.md) before you rely on it. The project's CI also restores a test installation on every change to the chart. It backs up a message with an attachment, deletes the installation and restores it with the steps of the restore page, then checks that the message, the attachment and the DKIM key are the same as before.
 
 ## Comparison with other approaches
 
