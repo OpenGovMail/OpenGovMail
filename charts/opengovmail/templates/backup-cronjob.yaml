@@ -63,6 +63,9 @@ Snapshots use the release name as their host. restic would otherwise record the
 pod name, which changes every run, and retention groups snapshots by host.
 */}}
 {{- $b := .Values.backup }}
+{{- if not (or $b.repository $b.existingSecret) }}
+  {{- fail "Backups are on by default, but have nowhere to go. Set backup.repository to an S3-compatible bucket off this node, such as s3:https://s3.example.com/opengovmail-backups, and backup.existingSecret to a Secret with RESTIC_PASSWORD, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY. See docs/how-to/back-up.md. To install without backups, set backup.enabled to false." }}
+{{- end }}
 {{- $repository := required "backup.repository is required when backup.enabled is true, such as s3:https://s3.example.com/opengovmail-backups" $b.repository }}
 {{- $secret := required "backup.existingSecret is required when backup.enabled is true: the name of a Secret with RESTIC_PASSWORD, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY" $b.existingSecret }}
 {{- range $k := list "daily" "weekly" "monthly" }}

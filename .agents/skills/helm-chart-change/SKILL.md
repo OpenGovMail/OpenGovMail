@@ -34,7 +34,7 @@ The chart lives in `charts/opengovmail/`. Local subcharts are in `charts/opengov
    helm dependency build "$CHART"
    helm lint "$CHART" -f "$CHART/values-example.yaml" "${SECRETS[@]}"
    helm template ci "$CHART" -f "$CHART/values-example.yaml" "${SECRETS[@]}" > /dev/null
-   helm template ci "$CHART" --set global.domain=example.com "${SECRETS[@]}" > /dev/null
+   helm template ci "$CHART" --set global.domain=example.com --set backup.enabled=false "${SECRETS[@]}" > /dev/null
    ```
 
    If CI changes, [.github/workflows/helm-chart.yml](../../../.github/workflows/helm-chart.yml) is the source of truth for these commands.

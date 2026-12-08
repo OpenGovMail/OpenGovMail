@@ -156,6 +156,7 @@ The two issuers use the HTTP-01 challenge. Let's Encrypt connects to each hostna
 5. Do one of these:
    - For an installation with only email, remove the `nextcloud` and `tuwunel` blocks.
    - For the collaboration services, change their hostnames to your hostnames. [Add the collaboration services](how-to/enable-collaboration.md) tells you about them.
+6. Set up backups. Backups are on by default, and the installation stops until the `backup` block names your storage and a Secret. Do the steps in [Set up backups](how-to/back-up.md#set-up-backups) up to the values file, then continue here. To install without backups, set `backup.enabled` to `false`.
 
 `global.tls.issuer` sets the issuer. The example uses `le-prod`. To test DNS and the challenge before you use the production limit, start with `le-staging`. When the certificates are ready, change to `le-prod` and do an upgrade. Sign-in and Nextcloud do not operate with `le-staging` certificates.
 
@@ -243,7 +244,7 @@ We test the chart on k3s with one node. On a different cluster, do these changes
 
 ### Backup options
 
-Backups are off by default. [Back up OpenGovMail](how-to/back-up.md) turns on scheduled, encrypted backups to S3-compatible storage off the node. [Restore OpenGovMail](how-to/restore.md) brings them back onto a new cluster.
+Backups are on by default. [Back up OpenGovMail](how-to/back-up.md) sets up where the scheduled, encrypted backups go, off the node. [Restore OpenGovMail](how-to/restore.md) brings them back onto a new cluster.
 
 ### Upgrade options
 

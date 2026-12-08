@@ -70,6 +70,14 @@ nextcloud:
           hosts:
             - office.example.com
 
+# Scheduled, encrypted backups to S3-compatible storage off this node. Backups are
+# on by default, and the install fails until both values are set. Create the
+# bucket and the Secret as docs/how-to/back-up.md describes. To install without
+# backups, replace this block with "backup: {enabled: false}".
+backup:
+  repository: s3:https://s3.example.com/opengovmail-backups
+  existingSecret: opengovmail-backup
+
 # Matrix chat. Users sign in through ThunderID: alice@example.com is
 # @alice:example.com. Needs DNS for matrix.example.com and example.com.
 tuwunel:

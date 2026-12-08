@@ -36,7 +36,7 @@ helm repo add nextcloud https://nextcloud.github.io/helm/
 helm dependency build "$CHART"
 helm lint "$CHART" -f "$CHART/values-example.yaml" $SECRETS
 helm template ci "$CHART" -f "$CHART/values-example.yaml" $SECRETS > /dev/null
-helm template ci "$CHART" --set global.domain=example.com $SECRETS > /dev/null
+helm template ci "$CHART" --set global.domain=example.com --set backup.enabled=false $SECRETS > /dev/null
 ```
 
 All three must pass. To see what a change renders, drop `> /dev/null` and compare the output before and after.

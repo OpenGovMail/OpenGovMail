@@ -1,6 +1,6 @@
 # Backups
 
-OpenGovMail backs itself up with CronJobs in the Helm chart. Each run copies the data that a new cluster needs to bring back mail, attachments, DKIM keys, users and the chart's generated Secrets, encrypts it with [restic](https://restic.net/) and sends it to S3-compatible storage that you choose, off the node. Backups are off by default. You turn them on with `backup.enabled`.
+OpenGovMail backs itself up with CronJobs in the Helm chart. Each run copies the data that a new cluster needs to bring back mail, attachments, DKIM keys, users and the chart's generated Secrets, encrypts it with [restic](https://restic.net/) and sends it to S3-compatible storage that you choose, off the node. Backups are on by default: the chart doesn't install until you give it the storage and a Secret, or turn backups off with `backup.enabled: false`.
 
 > This page describes the backup design, from chart 0.7.0. [Back up OpenGovMail](../how-to/back-up.md) turns backups on, and [Restore OpenGovMail](../how-to/restore.md) restores them onto a new cluster.
 

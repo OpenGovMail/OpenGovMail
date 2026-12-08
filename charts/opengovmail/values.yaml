@@ -690,11 +690,12 @@ tuwunelDeps:
       requests: {cpu: 25m, memory: 32Mi}
       limits: {cpu: 200m, memory: 64Mi}
 
-# Scheduled backups (templates/backup-cronjob.yaml). Off by default. Each run sends
+# Scheduled backups (templates/backup-cronjob.yaml). On by default. Each run sends
 # an encrypted restic snapshot to S3-compatible storage off the node, then prunes
-# old snapshots. Turning it on needs repository and existingSecret.
+# old snapshots. The install fails until you set repository and existingSecret, or
+# set enabled to false to run without backups.
 backup:
-  enabled: false
+  enabled: true
   # Cron schedule, in the cluster's time zone unless timeZone is set. Daily by default.
   schedule: "0 3 * * *"
   # IANA time zone for the schedule, such as Europe/Berlin. Empty uses the cluster's.

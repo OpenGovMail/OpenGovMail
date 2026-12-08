@@ -45,11 +45,13 @@ jobs:
           # shellcheck disable=SC2086
           helm template ci "$CHART" -f "$CHART/values-example.yaml" $SECRETS > /dev/null
 
+      # Backups are on by default and need somewhere to go, so the smallest
+      # install that renders turns them off. "Render backups" checks the default.
       - name: Render default values
         run: |
           # SECRETS holds several --set flags and is split into words on purpose.
           # shellcheck disable=SC2086
-          helm template ci "$CHART" --set global.domain=example.com $SECRETS > /dev/null
+          helm template ci "$CHART" --set global.domain=example.com --set backup.enabled=false $SECRETS > /dev/null
 
       # Checks every rendered object against the Kubernetes schema, so a misspelled
       # field or a wrong type fails here instead of at install time. The last case
@@ -74,7 +76,7 @@ jobs:
           for version in $KUBE_VERSIONS; do
             for case in "${cases[@]}"; do
               case $case in
-                default) args=(--set global.domain=example.com) ;;
+                default) args=(--set global.domain=example.com --set backup.enabled=false) ;;
                 example) args=(-f "$CHART/values-example.yaml") ;;
                 all) args=(-f "$CHART/values-example.yaml" "${optional[@]}") ;;
               esac
@@ -93,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           read -ra secrets <<<"$SECRETS"
-          enable=(--set unbound.enabled=true --set rspamd.enabled=true --set valkey.enabled=true)
+          enable=(--set unbound.enabled=true --set rspamd.enabled=true --set valkey.enabled=true --set backup.enabled=false)
           out=$(helm template ci "$CHART" --set global.domain=example.com "${secrets[@]}" "${enable[@]}" \
             --show-only charts/unbound/templates/statefulset.yaml)
           for want in 'runAsNonRoot: true' 'runAsUser: 101' 'net.ipv4.ip_unprivileged_port_start' \
@@ -112,17 +114,24 @@ jobs:
           shellcheck charts/opengovmail/files/backup/*.sh
           for f in charts/opengovmail/files/backup/*.py; do python3 -m py_compile "$f"; done
 
-      # Backups are off by default. Check that the defaults render no backup
-      # resources, that turning them on without a repository or Secret fails, and
-      # that the Job runs as non-root with a read-only root filesystem.
+      # Backups are on by default. Check that the defaults without a repository
+      # or Secret fail with a message that says what to set, that turning backups
+      # off renders no backup resources, that a repository or Secret alone fails,
+      # and that the Job runs as non-root with a read-only root filesystem.
       - name: Render backups
         run: |
           set -euo pipefail
           read -ra secrets <<<"$SECRETS"
           base=(--set global.domain=example.com "${secrets[@]}")
-          out=$(helm template ci "$CHART" "${base[@]}")
+          if err=$(helm template ci "$CHART" "${base[@]}" 2>&1 >/dev/null); then
+            echo "::error::The default values without backup.repository and backup.existingSecret should fail to render"; exit 1
+          fi
+          for want in backup.repository backup.existingSecret 'backup.enabled to false'; do
+            grep -qF -- "$want" <<<"$err" || { echo "::error::The default render's error doesn't mention $want: $err"; exit 1; }
+          done
+          out=$(helm template ci "$CHART" "${base[@]}" --set backup.enabled=false)
           if grep -qF 'app.kubernetes.io/component: backup' <<<"$out"; then
-            echo "::error::The default values should render no backup resources"; exit 1
+            echo "::error::backup.enabled false should render no backup resources"; exit 1
           fi
           for missing in repository existingSecret; do
             args=(--set backup.enabled=true --set backup.repository=s3:https://s3.example.com/b --set backup.existingSecret=ci-backup-secret)
