@@ -125,7 +125,16 @@ REPOSITORY='s3:https://s3.example.com/opengovmail-backups'
    kubectl scale deployment -n $NS --replicas=0 \
      $RELEASE-raven $RELEASE-postfix $RELEASE-thunderid-deployment $RELEASE-nextcloud
    kubectl scale statefulset -n $NS --replicas=0 $RELEASE-opendkim $RELEASE-tuwunel
-   kubectl get pods -n $NS
+   ```
+
+3. Wait until their pods are gone. A pod that is still stopping can write to a volume while you restore it:
+
+   ```bash
+   until [ -z "$(kubectl get pods -n $NS \
+       -l 'app.kubernetes.io/name in (raven,postfix,thunderid,nextcloud,opendkim,tuwunel)' \
+       --field-selector=status.phase!=Succeeded,status.phase!=Failed -o name)" ]; do
+     sleep 5
+   done
    ```
 
    SeaweedFS and the Nextcloud PostgreSQL keep running. The restore writes the buckets and the Nextcloud database through them.
