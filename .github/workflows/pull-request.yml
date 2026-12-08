@@ -3,12 +3,12 @@ name: Pull Request
 # Checks two rules from CONTRIBUTING.md: the title follows Conventional Commits,
 # and the description links the issue the pull request is for.
 #
-# pull_request_target runs from the base branch, with the base repository's
-# token, and doesn't wait for a maintainer to approve a first-time contributor's
-# run. That is only safe because no job checks out or runs the pull request's
-# code: both jobs read the title and body from the event alone.
+# Both jobs read the title and body from the event alone, so they need no
+# secrets and only a read-only token: pull_request is enough, also for pull
+# requests from forks. GitHub blocks pull_request_target on public repositories
+# by default, so don't change this back.
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions: {}
