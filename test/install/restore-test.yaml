@@ -42,6 +42,9 @@ spec:
     metadata:
       labels: {app: s3}
     spec:
+      # Kubernetes would set S3_PORT=tcp://... for the s3 Service, and SeaweedFS
+      # reads it as its -s3.port flag and exits.
+      enableServiceLinks: false
       containers:
         - name: seaweedfs
           # The version the chart's SeaweedFS subchart runs.

@@ -204,6 +204,7 @@ jobs:
           echo "::endgroup::"
           echo "::group::Backup storage and mail client"
           kubectl describe pods -n restore-test || true
+          kubectl logs deployment/s3 -n restore-test --previous --tail=20 || true
           kubectl logs deployment/s3 -n restore-test --tail=100 || true
           kubectl logs job/make-bucket -n restore-test || true
           echo "::endgroup::"
