@@ -83,8 +83,9 @@ kubectl patch cronjob "$RELEASE-backup" -n "$NS" -p '{"spec":{"suspend":true}}'
 kubectl scale deployment -n "$NS" --replicas=0 \
   "$RELEASE-raven" "$RELEASE-postfix" "$RELEASE-thunderid-deployment"
 kubectl scale statefulset -n "$NS" --replicas=0 "$RELEASE-opendkim"
-# The page checks with kubectl get pods. Wait for the pods to go, so nothing has
-# a volume open during the restore. Completed hook pods have the same labels.
+# Step 3 of the page: wait for the pods to go, so nothing has a volume open
+# during the restore. Completed hook pods have the same labels, so the phase
+# filter leaves them out. Unlike the page, this gives up after 5 minutes.
 for _ in $(seq 60); do
   running=$(kubectl get pods -n "$NS" -o name \
     -l 'app.kubernetes.io/name in (raven, postfix, thunderid, opendkim)' \
