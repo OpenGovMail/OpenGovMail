@@ -8,7 +8,7 @@ This procedure changes an OpenGovMail installation to a new chart version. Use t
 
 - Read the entries in [CHANGELOG.md](../../CHANGELOG.md) between your version and the new version. If a release has breaking changes, its entry gives the necessary steps.
 - Get your values file and the password of the ThunderID administrator.
-- Before an upgrade to a new major version, back up the Raven volume. This volume has all the mailboxes.
+- Before an upgrade to a new major version, take a backup and make sure that it completes. [Back up OpenGovMail](back-up.md#start-a-backup-by-hand) tells you how to start one by hand.
 - If you installed from a copy of the repository, you can upgrade from the published chart. Helm keeps the same release.
 
 ## Upgrade
@@ -43,10 +43,12 @@ helm history opengovmail -n opengovmail
 helm rollback opengovmail <revision> -n opengovmail
 ```
 
-A rollback restores the Kubernetes resources. It does not restore data.
+A rollback restores the Kubernetes resources. It does not restore data. To bring back data from a backup, follow [Restore OpenGovMail](restore.md).
 
 ## See also
 
 - [Installation guide](../installation-guide.md)
+- [Back up OpenGovMail](back-up.md)
+- [Restore OpenGovMail](restore.md)
 - [CHANGELOG.md](../../CHANGELOG.md)
 - [Troubleshooting](../troubleshooting.md)
