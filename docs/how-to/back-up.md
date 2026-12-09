@@ -2,7 +2,9 @@
 
 ## Overview
 
-This procedure turns on the scheduled backups of OpenGovMail, starts a backup by hand and checks it. Each backup copies the mailboxes, attachments, DKIM keys, users and the chart's generated Secrets, and Nextcloud and Tuwunel when they're on. restic encrypts the copy and sends it to S3-compatible storage off the node. [Backups](../concepts/backups.md) explains what is copied and why.
+This procedure sets up the scheduled backups of OpenGovMail, starts a backup by hand and checks it. Each backup copies the mailboxes, attachments, DKIM keys, users and the chart's generated Secrets, and Nextcloud and Tuwunel when they're on. restic encrypts the copy and sends it to S3-compatible storage off the node. [Backups](../concepts/backups.md) explains what is copied and why.
+
+Backups are on by default. The chart doesn't install or upgrade until you set up where they go, or turn them off with `backup.enabled: false`.
 
 This page is for chart 0.7.0 and later.
 
@@ -14,13 +16,13 @@ This page is for chart 0.7.0 and later.
 - Make sure that the volumes of Raven, ThunderID, OpenDKIM, Nextcloud and Tuwunel are on one node. A single-node installation meets this. The volumes are ReadWriteOnce, so one backup pod must mount all of them on the same node.
 - Make sure that the node has free disk space for one copy of the attachments and of the Nextcloud files. The backup copies them to the node's disk before restic sends them.
 
-## Turn on backups
+## Set up backups
 
 1. Choose a password for the backup repository, for example with `openssl rand -base64 32`. Save it in your organization's password manager, outside the cluster.
 
    Without this password, nobody can read the backups. A lost cluster loses the Secret that holds it.
 
-2. Create the Secret that holds the password and the access key:
+2. Create the Secret that holds the password and the access key. For a new installation, create the namespace first with `kubectl create namespace opengovmail`.
 
    ```bash
    kubectl create secret generic opengovmail-backup -n opengovmail \
@@ -46,7 +48,7 @@ This page is for chart 0.7.0 and later.
 
    [Helm values](../reference/helm-values.md#backups) lists every backup setting, such as the retention and turning off a part of the backup.
 
-4. Apply the change with an upgrade. Use the version that you have now. [Upgrade OpenGovMail](upgrade.md) gives the command.
+4. Apply the change. For a new installation, install the chart as in [Step 6 of the installation guide](../installation-guide.md#step-6-install-the-chart). Otherwise, do an upgrade with the version that you have now. [Upgrade OpenGovMail](upgrade.md) gives the command.
 5. Make sure that the CronJob exists:
 
    ```bash
