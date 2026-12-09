@@ -1,0 +1,746 @@
+{{- if .Values.backup.enabled }}
+{{- /*
+Scheduled backups. Each run:
+
+  1. Copies each component's data into /backup/<component>, with one init
+     container per copy. Init containers run one after another, in the order
+     listed, so the databases are copied before the buckets they point to.
+  2. Opens the restic repository, or initializes it on the first run.
+  3. Writes a record of the run, then sends /backup as one snapshot, so the
+     copies that go together (a database and its bucket) are always in the same
+     snapshot.
+  4. Prunes old snapshots by backup.retention.
+
+Any failing copy or command fails the Job, and the log says which part failed.
+
+Mail (backup.mail): Raven's SQLite databases, then the attachments bucket.
+  - raven-data is ReadWriteOnce, so the pod runs on the Raven pod's node (pod
+    affinity) and mounts the volume read-only. With no Raven pod running, the
+    pod stays Pending until backup.timeoutSeconds fails it.
+  - Each database is copied with the SQLite online backup, never as raw files.
+  - Attachments are blobs/<sha256>: content-addressed and never deleted, so a
+    bucket copied after the databases holds every blob they refer to.
+  - The pod has no fsGroup: the kubelet would otherwise change the ownership of
+    every file on Raven's volume to match it.
+
+ThunderID (backup.thunderid): its SQLite databases with the online backup, then
+  its certs and secrets volumes as files. ThunderID's databases use WAL, and
+  SQLite can open a WAL database only where it can create the -shm file, so the
+  database volume is mounted read-write. The copy runs as ThunderID's own user,
+  so any file SQLite creates there belongs to ThunderID.
+
+DKIM (backup.dkim): OpenDKIM's keys volume as files, run as OpenDKIM's user,
+  because the private keys are readable by their owner only.
+
+Nextcloud (backup.nextcloud): pg_dump of its Postgres database, then its
+  config, custom_apps, themes and data folders from its volume, as Nextcloud's
+  user (www-data, 33), then its SeaweedFS bucket. The app code under html isn't
+  copied: the image puts it back.
+  - These three copies run last, back to back. Nextcloud's objects aren't
+    content-addressed: an edit overwrites an object in place and a permanent
+    delete removes it, so the bucket copy has to follow the dump closely.
+
+Tuwunel (backup.tuwunel): asks Tuwunel for an online database backup, by
+  creating .backup-requested in its backups volume for the backup-trigger
+  sidecar, and waits for it. Then copies the backups volume and the uploaded
+  media, as Tuwunel's user (1000).
+
+Secrets (backup.secrets): the Secrets the chart generates, read through the
+  Kubernetes API by the backup ServiceAccount. Its Role allows only get, on
+  only these Secrets by name. Only the secrets init container mounts a token.
+  The copies are kept only in the encrypted restic repository.
+
+Every copy is made group-readable by group 65534, restic's group, and nobody
+else, because restic can't read files that only their owner can. Next to each
+copy, a .permissions.txt file records the original mode and owner of every file,
+so a restore can put them back.
+
+The volumes are ReadWriteOnce, so every component backed up must have its
+volumes on one node: the pod runs on the node of the first of Raven, ThunderID,
+OpenDKIM, Nextcloud and Tuwunel it backs up.
+
+Snapshots use the release name as their host. restic would otherwise record the
+pod name, which changes every run, and retention groups snapshots by host.
+*/}}
+{{- $b := .Values.backup }}
+{{- $repository := required "backup.repository is required when backup.enabled is true, such as s3:https://s3.example.com/opengovmail-backups" $b.repository }}
+{{- $secret := required "backup.existingSecret is required when backup.enabled is true: the name of a Secret with RESTIC_PASSWORD, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY" $b.existingSecret }}
+{{- range $k := list "daily" "weekly" "monthly" }}
+  {{- $v := index ($b.retention | default dict) $k }}
+  {{- if or (not (or (kindIs "int64" $v) (kindIs "float64" $v))) (lt (float64 $v) 0.0) (ne (float64 $v) (float64 (int $v))) }}
+    {{- fail (printf "backup.retention.%s must be a whole number of snapshots, 0 or more, not %v" $k $v) }}
+  {{- end }}
+{{- end }}
+{{- if not (or $b.retention.daily $b.retention.weekly $b.retention.monthly) }}
+  {{- fail "backup.retention must keep at least one snapshot: set daily, weekly or monthly above 0" }}
+{{- end }}
+{{- $mail := and $b.mail.enabled .Values.raven.enabled }}
+{{- $attachments := and $mail (.Values.raven.blobStorage | default dict).enabled }}
+{{- if and $attachments (not .Values.seaweedfs.enabled) }}
+  {{- fail "backup.mail backs up attachments from the bundled SeaweedFS only. With seaweedfs.enabled false, back up your S3 bucket yourself and set backup.mail.enabled to false, or keep SeaweedFS on." }}
+{{- end }}
+{{- /* A disabled subchart's defaults aren't merged into .Values, so read Raven's
+     and SeaweedFS's settings only when the copy that needs them is on. */}}
+{{- $ravenFullname := "" }}
+{{- $ravenDataPath := "" }}
+{{- if $mail }}
+  {{- $ravenFullname = .Values.raven.fullnameOverride | default (printf "%s-raven" .Release.Name) | trunc 63 | trimSuffix "-" }}
+  {{- $ravenDataPath = (.Values.raven.persistence | default dict).mountPath | default "/app/data" }}
+{{- end }}
+{{- $thunderid := and $b.thunderid.enabled .Values.thunderid.enabled }}
+{{- $thunderidFullname := "" }}
+{{- if $thunderid }}
+  {{- if not .Values.thunderid.persistence.enabled }}
+    {{- fail "backup.thunderid backs up ThunderID's SQLite databases, but thunderid.persistence.enabled is false. With an external database, back it up yourself and set backup.thunderid.enabled to false." }}
+  {{- end }}
+  {{- if not .Values.thunderid.setup.enabled }}
+    {{- fail "backup.thunderid backs up ThunderID's certs and secrets volumes, which exist only with thunderid.setup.enabled. Set backup.thunderid.enabled to false, and back up your own key material." }}
+  {{- end }}
+  {{- $thunderidFullname = include "opengovmail.subchartFullname" (dict "Values" .Values.thunderid "Release" .Release "name" "thunderid") }}
+{{- end }}
+{{- $dkim := and $b.dkim.enabled .Values.opendkim.enabled }}
+{{- $dkimClaim := "" }}
+{{- if $dkim }}
+  {{- if not .Values.opendkim.persistence.enabled }}
+    {{- fail "backup.dkim backs up OpenDKIM's keys volume, but opendkim.persistence.enabled is false, so the keys are lost on every restart anyway. Turn persistence on, or set backup.dkim.enabled to false." }}
+  {{- end }}
+  {{- $dkimClaim = .Values.opendkim.persistence.existingClaim | default (printf "keys-%s-0" (include "opengovmail.subchartFullname" (dict "Values" .Values.opendkim "Release" .Release "name" "opendkim"))) }}
+{{- end }}
+{{- $nextcloud := and $b.nextcloud.enabled .Values.nextcloud.enabled }}
+{{- $nextcloudFiles := false }}
+{{- $nc := dict }}
+{{- if $nextcloud }}
+  {{- $p := .Values.nextcloud.persistence }}
+  {{- if not $p.enabled }}
+    {{- fail "backup.nextcloud backs up Nextcloud's volume, but nextcloud.persistence.enabled is false. Turn persistence on, or set backup.nextcloud.enabled to false." }}
+  {{- end }}
+  {{- $fullname := include "opengovmail.subchartFullname" (dict "Values" .Values.nextcloud "Release" .Release "name" "nextcloud") }}
+  {{- /* The same claims and subPaths as the Nextcloud chart's Deployment. */}}
+  {{- $appPrefix := .Values.nextcloud.nextcloud.persistence.subPath | default "" }}
+  {{- $_ := set $nc "claim" ($p.existingClaim | default (printf "%s-nextcloud" $fullname)) }}
+  {{- $_ := set $nc "app" (ternary "" (printf "%s/" $appPrefix) (empty $appPrefix)) }}
+  {{- if $p.nextcloudData.enabled }}
+    {{- $_ := set $nc "dataClaim" ($p.nextcloudData.existingClaim | default (printf "%s-nextcloud-data" $fullname)) }}
+    {{- $_ := set $nc "data" (ternary "data" (printf "%s/data" $p.nextcloudData.subPath) (empty $p.nextcloudData.subPath)) }}
+  {{- else }}
+    {{- $_ := set $nc "data" (ternary "data" (printf "%s/data" $p.subPath) (empty $p.subPath)) }}
+  {{- end }}
+  {{- $s3 := .Values.nextcloud.nextcloud.objectStore.s3 }}
+  {{- $nextcloudFiles = $s3.enabled }}
+  {{- if $nextcloudFiles }}
+    {{- $_ := set $nc "endpoint" (printf "%s://$(NEXTCLOUD_S3_HOST):%v" (ternary "https" "http" ($s3.ssl | default false)) $s3.port) }}
+    {{- $_ := set $nc "region" $s3.region }}
+    {{- $_ := set $nc "secret" $s3.existingSecret }}
+    {{- $_ := set $nc "keys" $s3.secretKeys }}
+  {{- end }}
+{{- end }}
+{{- $tuwunel := and $b.tuwunel.enabled .Values.tuwunel.enabled }}
+{{- $tuwunelFullname := "" }}
+{{- if $tuwunel }}
+  {{- if not (and .Values.tuwunel.backup.enabled .Values.tuwunel.backup.trigger.enabled) }}
+    {{- fail "backup.tuwunel needs Tuwunel's own online backups and the sidecar that starts them: set tuwunel.backup.enabled and tuwunel.backup.trigger.enabled, or set backup.tuwunel.enabled to false." }}
+  {{- end }}
+  {{- $tuwunelFullname = include "opengovmail.subchartFullname" (dict "Values" .Values.tuwunel "Release" .Release "name" "tuwunel") }}
+{{- end }}
+{{- /* The Secrets the chart generates and keeps, by the same conditions as the
+     templates that create them. Secrets you create yourself aren't listed. */}}
+{{- $secretNames := list }}
+{{- if $b.secrets.enabled }}
+  {{- if or .Values.thunderid.enabled .Values.raven.enabled }}
+    {{- $secretNames = append $secretNames .Values.global.ravenIdp.secretName }}
+  {{- end }}
+  {{- if .Values.thunderid.enabled }}
+    {{- $secretNames = append $secretNames .Values.global.thunderAdmin.secretName }}
+  {{- end }}
+  {{- if .Values.seaweedfs.enabled }}
+    {{- $secretNames = append $secretNames (printf "%s-s3" (.Values.seaweedfs.fullnameOverride | default (printf "%s-seaweedfs" .Release.Name) | trunc 63 | trimSuffix "-")) }}
+  {{- end }}
+  {{- if .Values.nextcloud.enabled }}
+    {{- $secretNames = concat $secretNames (list .Values.nextcloudDeps.idpSecretName .Values.nextcloudDeps.postgres.secretName .Values.nextcloudDeps.admin.secretName "nextcloud-s3") }}
+    {{- if .Values.nextcloudDeps.turn.enabled }}
+      {{- $secretNames = append $secretNames "nextcloud-turn" }}
+    {{- end }}
+  {{- end }}
+  {{- if .Values.tuwunel.enabled }}
+    {{- if .Values.tuwunel.oidc.enabled }}
+      {{- $secretNames = append $secretNames .Values.tuwunel.oidc.existingSecret }}
+    {{- end }}
+    {{- if and .Values.tuwunel.matrixRtc.enabled (not .Values.tuwunel.matrixRtc.existingSecret) }}
+      {{- $secretNames = append $secretNames (printf "%s-rtc" (include "opengovmail.subchartFullname" (dict "Values" .Values.tuwunel "Release" .Release "name" "tuwunel"))) }}
+    {{- end }}
+  {{- end }}
+  {{- $secretNames = $secretNames | compact | uniq }}
+{{- end }}
+{{- $secrets := gt (len $secretNames) 0 }}
+{{- $copies := or $mail $thunderid $dkim $nextcloud $tuwunel $secrets }}
+{{- /* The pod goes to the node of the first component whose volumes it mounts. */}}
+{{- $affinity := dict }}
+{{- if $mail }}{{ $affinity = dict "app.kubernetes.io/name" "raven" }}
+{{- else if $thunderid }}{{ $affinity = dict "app.kubernetes.io/name" "thunderid" }}
+{{- else if $dkim }}{{ $affinity = dict "app.kubernetes.io/name" "opendkim" }}
+{{- else if $nextcloud }}{{ $affinity = dict "app.kubernetes.io/name" "nextcloud" "app.kubernetes.io/component" "app" }}
+{{- else if $tuwunel }}{{ $affinity = dict "app.kubernetes.io/name" "tuwunel" }}
+{{- end }}
+{{- $seaweedfsSecret := "" }}
+{{- $s3Endpoint := "" }}
+{{- if $attachments }}
+  {{- $seaweedfsSecret = printf "%s-s3" (.Values.seaweedfs.fullnameOverride | default (printf "%s-seaweedfs" .Release.Name) | trunc 63 | trimSuffix "-") }}
+  {{- $s3Endpoint = .Values.raven.blobStorage.endpoint | default (printf "http://%s:8333" .Values.global.serviceNames.s3) }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-backup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+data:
+  backup.sh: |
+    {{- .Files.Get "files/backup/backup.sh" | nindent 4 }}
+  {{- if or $mail $thunderid $dkim $nextcloud $tuwunel }}
+  copy.py: |
+    {{- .Files.Get "files/backup/copy.py" | nindent 4 }}
+  {{- end }}
+  {{- if $tuwunel }}
+  tuwunel-backup.py: |
+    {{- .Files.Get "files/backup/tuwunel-backup.py" | nindent 4 }}
+  {{- end }}
+  {{- if $secrets }}
+  secrets.py: |
+    {{- .Files.Get "files/backup/secrets.py" | nindent 4 }}
+  {{- end }}
+{{- if $secrets }}
+---
+# Reads the Secrets listed in the Role below, and nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-backup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-backup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]
+    resourceNames:
+      {{- range $secretNames }}
+      - {{ . | quote }}
+      {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-backup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Release.Name }}-backup
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-backup
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Release.Name }}-backup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ $b.schedule | quote }}
+  {{- with $b.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  # A run that is still going when the next one is due finishes first. Two runs
+  # at once would both write to the repository and fight over its lock.
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        {{- include "opengovmail.labels" . | nindent 8 }}
+        app.kubernetes.io/component: backup
+    spec:
+      # A failed run stays failed, with its log, instead of retrying against a
+      # repository that may be locked or half written. The next run starts clean.
+      backoffLimit: 0
+      # Includes time spent Pending, such as waiting for the Raven pod's node.
+      activeDeadlineSeconds: {{ $b.timeoutSeconds | int }}
+      template:
+        metadata:
+          labels:
+            {{- include "opengovmail.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          {{- if $secrets }}
+          serviceAccountName: {{ .Release.Name }}-backup
+          {{- end }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            # Every copy container is a member of restic's group, so it can make
+            # its copies readable by restic.
+            supplementalGroups: [65534]
+            seccompProfile:
+              type: RuntimeDefault
+          {{- with $affinity }}
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      {{- toYaml . | nindent 22 }}
+                      app.kubernetes.io/instance: {{ $.Release.Name }}
+          {{- end }}
+          {{- if $copies }}
+          initContainers:
+            {{- if $mail }}
+            - name: raven-databases
+              image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
+              imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              command: ["python3", "/scripts/copy.py", "sqlite", "--require", "shared.db", "{{ $ravenDataPath }}/databases", "/backup/raven/databases", "shared.db", "user_*.db"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: raven-data
+                  mountPath: {{ $ravenDataPath }}
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+            {{- end }}
+            {{- if $thunderid }}
+            # As ThunderID's user. The database volume is read-write so SQLite can
+            # open the WAL databases; the copy opens them read-only.
+            - name: thunderid
+              image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
+              imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              command:
+                - /bin/sh
+                - -c
+                - >-
+                  python3 /scripts/copy.py sqlite /opt/thunderid/database /backup/thunderid/databases "*.db"
+                  && python3 /scripts/copy.py files /opt/thunderid/config/certs /backup/thunderid/certs
+                  && python3 /scripts/copy.py files /opt/thunderid/config/secrets /backup/thunderid/secrets
+              securityContext:
+                runAsUser: 10001
+                runAsGroup: 10001
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: thunderid-database
+                  mountPath: /opt/thunderid/database
+                - name: thunderid-certs
+                  mountPath: /opt/thunderid/config/certs
+                  readOnly: true
+                - name: thunderid-secrets
+                  mountPath: /opt/thunderid/config/secrets
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+            {{- end }}
+            {{- if $dkim }}
+            # As OpenDKIM's user, because only it can read the private keys.
+            - name: dkim-keys
+              image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
+              imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              command: ["python3", "/scripts/copy.py", "files", "/etc/dkimkeys", "/backup/dkim/keys"]
+              securityContext:
+                runAsUser: 999
+                runAsGroup: 999
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: dkim-keys
+                  mountPath: /etc/dkimkeys
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+            {{- end }}
+            {{- if $secrets }}
+            # The only container with a token for the Kubernetes API.
+            - name: secrets
+              image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
+              imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                - name: NAMESPACE
+                  value: {{ .Release.Namespace | quote }}
+              command:
+                - python3
+                - /scripts/secrets.py
+                - /backup/secrets/manifests
+                {{- range $secretNames }}
+                - {{ . | quote }}
+                {{- end }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: kube-api
+                  mountPath: /var/run/secrets/backup
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+            {{- end }}
+            {{- if $tuwunel }}
+            # As Tuwunel's user. Asks for a new online backup and waits for it,
+            # then copies the backups volume and the uploaded media.
+            - name: tuwunel
+              image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
+              imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              command:
+                - /bin/sh
+                - -c
+                - >-
+                  python3 /scripts/tuwunel-backup.py /var/lib/tuwunel-backups {{ .Values.tuwunel.backup.keep | int }}
+                  && python3 /scripts/copy.py files /var/lib/tuwunel-backups /backup/tuwunel/database
+                  && python3 /scripts/copy.py files /var/lib/tuwunel/media /backup/tuwunel/media
+              securityContext:
+                runAsUser: 1000
+                runAsGroup: 1000
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                # Read-write, for the request file.
+                - name: tuwunel-backups
+                  mountPath: /var/lib/tuwunel-backups
+                - name: tuwunel-data
+                  mountPath: /var/lib/tuwunel
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+            {{- end }}
+            {{- if $attachments }}
+            # After the databases, so the copy holds every blob they refer to.
+            {{- include "opengovmail.backupBucket" (dict "name" "attachments" "dir" "/backup/attachments" "image" $b.rcloneImage "resources" $b.resources
+                  "env" (list (dict "name" "BUCKET" "value" .Values.raven.blobStorage.bucket))
+                  "endpoint" $s3Endpoint "region" .Values.raven.blobStorage.region
+                  "secret" $seaweedfsSecret "accessKey" "accessKey" "secretKey" "secretKey") | nindent 12 }}
+            {{- end }}
+            {{- if $nextcloud }}
+            # A pg_dump, in the image of Nextcloud's own Postgres so the versions match.
+            - name: nextcloud-database
+              image: "{{ .Values.nextcloudDeps.postgres.image.repository }}:{{ .Values.nextcloudDeps.postgres.image.tag }}"
+              imagePullPolicy: {{ .Values.nextcloudDeps.postgres.image.pullPolicy }}
+              command:
+                - /bin/sh
+                - -c
+                - >-
+                  mkdir -p /backup/nextcloud-database
+                  && pg_dump --format=custom --file=/backup/nextcloud-database/nextcloud.dump
+                  && pg_restore --list /backup/nextcloud-database/nextcloud.dump > /dev/null
+                  && date -u +%Y-%m-%dT%H:%M:%SZ > /backup/nextcloud-database/COPIED_AT
+                  && echo "backup: dumped the $PGDATABASE database"
+                  || { echo "backup: FAILED: could not dump the $PGDATABASE database from $PGHOST" >&2; exit 1; }
+              env:
+                - name: PGHOST
+                  value: {{ .Values.nextcloudDeps.postgres.serviceName | quote }}
+                - name: PGDATABASE
+                  value: {{ .Values.nextcloudDeps.postgres.database | quote }}
+                - name: PGUSER
+                  value: {{ .Values.nextcloudDeps.postgres.user | quote }}
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.nextcloudDeps.postgres.secretName }}
+                      key: password
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+            # As Nextcloud's user (www-data), after the database. The app code
+            # under html isn't copied, because the image puts it back.
+            - name: nextcloud-volume
+              image: "{{ $b.sqliteImage.repository }}:{{ $b.sqliteImage.tag }}"
+              imagePullPolicy: {{ $b.sqliteImage.pullPolicy }}
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              command:
+                - /bin/sh
+                - -c
+                - >-
+                  for d in config custom_apps themes; do
+                  python3 /scripts/copy.py files "/nextcloud/{{ $nc.app }}$d" "/backup/nextcloud-volume/$d" || exit 1;
+                  done
+                  && python3 /scripts/copy.py files "{{ ternary "/nextcloud-data" "/nextcloud" (hasKey $nc "dataClaim") }}/{{ $nc.data }}" /backup/nextcloud-volume/data
+              securityContext:
+                runAsUser: 33
+                runAsGroup: 33
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                readOnlyRootFilesystem: true
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: nextcloud
+                  mountPath: /nextcloud
+                  readOnly: true
+                {{- if hasKey $nc "dataClaim" }}
+                - name: nextcloud-data
+                  mountPath: /nextcloud-data
+                  readOnly: true
+                {{- end }}
+                - name: backup
+                  mountPath: /backup
+            {{- end }}
+            {{- if $nextcloudFiles }}
+            # Right after Nextcloud's database and volume, which name the objects.
+            {{- include "opengovmail.backupBucket" (dict "name" "nextcloud-files" "dir" "/backup/nextcloud-files" "image" $b.rcloneImage "resources" $b.resources
+                  "env" (list
+                    (dict "name" "BUCKET" "valueFrom" (dict "secretKeyRef" (dict "name" $nc.secret "key" $nc.keys.bucket)))
+                    (dict "name" "NEXTCLOUD_S3_HOST" "valueFrom" (dict "secretKeyRef" (dict "name" $nc.secret "key" $nc.keys.host))))
+                  "endpoint" $nc.endpoint "region" $nc.region
+                  "secret" $nc.secret "accessKey" $nc.keys.accessKey "secretKey" $nc.keys.secretKey) | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          containers:
+            - name: backup
+              image: "{{ $b.image.repository }}:{{ $b.image.tag }}"
+              imagePullPolicy: {{ $b.image.pullPolicy }}
+              command: ["/bin/sh", "/scripts/backup.sh"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                # restic writes only its cache to /tmp and the copies to /backup.
+                readOnlyRootFilesystem: true
+              envFrom:
+                - secretRef:
+                    name: {{ $secret }}
+              env:
+                - name: RESTIC_REPOSITORY
+                  value: {{ $repository | quote }}
+                - name: RESTIC_CACHE_DIR
+                  value: /tmp/restic-cache
+                - name: HOME
+                  value: /tmp
+                - name: RELEASE
+                  value: {{ .Release.Name | quote }}
+                - name: NAMESPACE
+                  value: {{ .Release.Namespace | quote }}
+                - name: CHART_VERSION
+                  value: {{ .Chart.Version | quote }}
+                - name: KEEP_DAILY
+                  value: {{ $b.retention.daily | quote }}
+                - name: KEEP_WEEKLY
+                  value: {{ $b.retention.weekly | quote }}
+                - name: KEEP_MONTHLY
+                  value: {{ $b.retention.monthly | quote }}
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: scripts
+              configMap:
+                name: {{ .Release.Name }}-backup
+            - name: backup
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}
+            {{- if $mail }}
+            - name: raven-data
+              persistentVolumeClaim:
+                claimName: {{ $ravenFullname }}-data
+                readOnly: true
+            {{- end }}
+            {{- if $thunderid }}
+            - name: thunderid-database
+              persistentVolumeClaim:
+                claimName: {{ $thunderidFullname }}-database-pvc
+            - name: thunderid-certs
+              persistentVolumeClaim:
+                claimName: {{ $thunderidFullname }}-certs-pvc
+                readOnly: true
+            - name: thunderid-secrets
+              persistentVolumeClaim:
+                claimName: {{ $thunderidFullname }}-secrets-pvc
+                readOnly: true
+            {{- end }}
+            {{- if $dkim }}
+            - name: dkim-keys
+              persistentVolumeClaim:
+                claimName: {{ $dkimClaim }}
+                readOnly: true
+            {{- end }}
+            {{- if $nextcloud }}
+            - name: nextcloud
+              persistentVolumeClaim:
+                claimName: {{ $nc.claim }}
+                readOnly: true
+            {{- if hasKey $nc "dataClaim" }}
+            - name: nextcloud-data
+              persistentVolumeClaim:
+                claimName: {{ $nc.dataClaim }}
+                readOnly: true
+            {{- end }}
+            {{- end }}
+            {{- if $tuwunel }}
+            - name: tuwunel-backups
+              persistentVolumeClaim:
+                claimName: backups-{{ $tuwunelFullname }}-0
+            - name: tuwunel-data
+              persistentVolumeClaim:
+                claimName: data-{{ $tuwunelFullname }}-0
+                readOnly: true
+            {{- end }}
+            {{- if $secrets }}
+            - name: kube-api
+              projected:
+                sources:
+                  - serviceAccountToken:
+                      path: token
+                      expirationSeconds: 3600
+                  - configMap:
+                      name: kube-root-ca.crt
+                      items:
+                        - key: ca.crt
+                          path: ca.crt
+            {{- end }}
+{{- end }}
+
+{{- /*
+An init container that copies an S3 bucket to <dir>/bucket with rclone, then
+records when. Takes a dict: name, dir, image, resources, env (sets BUCKET and
+anything endpoint refers to), endpoint, region, and secret with the names of
+its accessKey and secretKey keys.
+*/}}
+{{- define "opengovmail.backupBucket" -}}
+- name: {{ .name }}
+  image: "{{ .image.repository }}:{{ .image.tag }}"
+  imagePullPolicy: {{ .image.pullPolicy }}
+  command:
+    - /bin/sh
+    - -c
+    - >-
+      mkdir -p {{ .dir }}/bucket
+      && rclone copy "s3:$BUCKET" {{ .dir }}/bucket --stats-one-line --stats 60s
+      && date -u +%Y-%m-%dT%H:%M:%SZ > {{ .dir }}/COPIED_AT
+      && echo "backup: copied the $BUCKET bucket"
+      || { echo "backup: FAILED: could not copy the $BUCKET bucket from $RCLONE_CONFIG_S3_ENDPOINT" >&2; exit 1; }
+  env:
+    {{- toYaml .env | nindent 4 }}
+    - name: RCLONE_CONFIG
+      value: /tmp/rclone.conf
+    - name: RCLONE_CONFIG_S3_TYPE
+      value: s3
+    - name: RCLONE_CONFIG_S3_PROVIDER
+      value: SeaweedFS
+    - name: RCLONE_CONFIG_S3_ENDPOINT
+      value: {{ .endpoint | quote }}
+    - name: RCLONE_CONFIG_S3_REGION
+      value: {{ .region | quote }}
+    - name: RCLONE_CONFIG_S3_ACCESS_KEY_ID
+      valueFrom:
+        secretKeyRef:
+          name: {{ .secret }}
+          key: {{ .accessKey }}
+    - name: RCLONE_CONFIG_S3_SECRET_ACCESS_KEY
+      valueFrom:
+        secretKeyRef:
+          name: {{ .secret }}
+          key: {{ .secretKey }}
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    readOnlyRootFilesystem: true
+  resources:
+    {{- toYaml .resources | nindent 4 }}
+  volumeMounts:
+    - name: backup
+      mountPath: /backup
+    - name: tmp
+      mountPath: /tmp
+{{- end }}

@@ -1,6 +1,9 @@
 FROM debian:trixie-slim
 ENV DEBIAN_FRONTEND=noninteractive
 
+ARG YQ_VERSION=v4.54.3
+ARG YQ_SHA256=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+
 # ======================================
 # Install Postfix + SQLite + Tools
 # ======================================
@@ -15,9 +18,7 @@ RUN apt-get update && \
         sqlite3 \
         libsqlite3-0 \
         postfix \
-        postfix-sqlite \
-        mailutils \
-        iputils-ping && \
+        postfix-sqlite && \
     \
     # Ensure SQLite module registered in Postfix
     if ! grep -q "^sqlite" /etc/postfix/dynamicmaps.cf; then \
@@ -25,7 +26,8 @@ RUN apt-get update && \
     fi && \
     \
     # Download yq (for YAML parsing in entrypoint)
-    wget -O /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64" && \
+    wget -O /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64" && \
+    echo "${YQ_SHA256}  /usr/local/bin/yq" | sha256sum -c - && \
     chmod +x /usr/local/bin/yq && \
     \
     # Clean up

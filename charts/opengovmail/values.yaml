@@ -717,3 +717,80 @@ tuwunelDeps:
     resources:
       requests: {cpu: 25m, memory: 32Mi}
       limits: {cpu: 200m, memory: 64Mi}
+
+# Scheduled backups (templates/backup-cronjob.yaml). Off by default. Each run sends
+# an encrypted restic snapshot to S3-compatible storage off the node, then prunes
+# old snapshots. Turning it on needs repository and existingSecret.
+backup:
+  enabled: false
+  # Cron schedule, in the cluster's time zone unless timeZone is set. Daily by default.
+  schedule: "0 3 * * *"
+  # IANA time zone for the schedule, such as Europe/Berlin. Empty uses the cluster's.
+  timeZone: ""
+  # restic repository, such as s3:https://s3.example.com/opengovmail-backups.
+  # Create its bucket first: restic doesn't create a missing bucket.
+  repository: ""
+  # Name of a Secret you create, with the keys RESTIC_PASSWORD, AWS_ACCESS_KEY_ID
+  # and AWS_SECRET_ACCESS_KEY. Every key is passed to restic as an environment
+  # variable, so other restic settings, such as AWS_DEFAULT_REGION, can go in it too.
+  # No default: the chart never holds the password. Keep a copy of RESTIC_PASSWORD
+  # outside the cluster, because without it nobody can read the backups.
+  existingSecret: ""
+  # Snapshots kept by restic forget --prune after each run.
+  retention:
+    daily: 7
+    weekly: 4
+    monthly: 6
+  # A run that takes longer fails. Includes time spent waiting to be scheduled.
+  timeoutSeconds: 21600
+  # Raven's mailboxes and their attachments, when raven.enabled. The databases are
+  # copied with the SQLite online backup, then the attachments bucket. The Job runs
+  # on the Raven pod's node, because the Raven volume is ReadWriteOnce. Attachments
+  # are copied from the bundled SeaweedFS, so this needs seaweedfs.enabled.
+  # The attachments are copied to the node's disk before restic sends them, so the
+  # node needs free space for them during a run.
+  mail:
+    enabled: true
+  # ThunderID's SQLite databases, and its certs and secrets volumes (the JWT-signing,
+  # TLS and encryption keys), when thunderid.enabled. Without the keys, a restored
+  # ThunderID can't read its own encrypted data. Needs thunderid.persistence.enabled
+  # and thunderid.setup.enabled; with an external database, back that up yourself.
+  thunderid:
+    enabled: true
+  # OpenDKIM's keys volume, when opendkim.enabled. A lost key means publishing a new
+  # DKIM DNS record before mail signs again. Needs opendkim.persistence.enabled.
+  dkim:
+    enabled: true
+  # Nextcloud, when nextcloud.enabled: a pg_dump of its database, then its config,
+  # custom_apps, themes and data folders, then its SeaweedFS bucket. The bucket is
+  # copied to the node's disk before restic sends it, like the attachments.
+  nextcloud:
+    enabled: true
+  # Tuwunel, when tuwunel.enabled: asks Tuwunel for an online database backup and
+  # waits for it, then copies its backups volume and the uploaded media. Needs
+  # tuwunel.backup.enabled and tuwunel.backup.trigger.enabled.
+  tuwunel:
+    enabled: true
+  # The Secrets the chart generates and keeps, such as the ThunderID admin password,
+  # the IdP client secrets and the SeaweedFS keys, saved as manifests kubectl apply
+  # restores. Read through the Kubernetes API by the backup ServiceAccount, whose Role
+  # allows only get on those Secrets by name. Kept only in the encrypted repository.
+  secrets:
+    enabled: true
+  image:
+    repository: restic/restic
+    tag: "0.20.0"
+    pullPolicy: IfNotPresent
+  # Copies the SQLite databases, with Python's sqlite3 module, and the other files.
+  sqliteImage:
+    repository: python
+    tag: "3.15-alpine"
+    pullPolicy: IfNotPresent
+  # Copies the attachments bucket.
+  rcloneImage:
+    repository: rclone/rclone
+    tag: "1.76.0"
+    pullPolicy: IfNotPresent
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}

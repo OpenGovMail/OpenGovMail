@@ -74,7 +74,9 @@ jobs:
         run: |
           read -ra secrets <<<"$SECRETS"
           optional=(--set valkey.enabled=true --set unbound.enabled=true --set rspamd.enabled=true
-                    --set tuwunel.enabled=true --set nextcloud.enabled=true)
+                    --set tuwunel.enabled=true --set nextcloud.enabled=true
+                    --set backup.enabled=true --set backup.repository=s3:https://s3.example.com/opengovmail-backups
+                    --set backup.existingSecret=opengovmail-backup)
           cases=(default example all)
           for version in $KUBE_VERSIONS; do
             for case in "${cases[@]}"; do
@@ -108,4 +110,116 @@ jobs:
           if helm template ci "$CHART" --set global.domain=example.com "${secrets[@]}" "${enable[@]}" \
               --set unbound.configuration= > /dev/null 2>&1; then
             echo "::error::An empty unbound.configuration should fail to render"; exit 1
+          fi
+
+      # The backup scripts are plain files, so CI can lint them.
+      - name: Lint backup scripts
+        run: |
+          shopt -s nullglob
+          shellcheck charts/opengovmail/files/backup/*.sh
+          for f in charts/opengovmail/files/backup/*.py; do python3 -m py_compile "$f"; done
+
+      # Backups are off by default. Check that the defaults render no backup
+      # resources, that turning them on without a repository or Secret fails, and
+      # that the Job runs as non-root with a read-only root filesystem.
+      - name: Render backups
+        run: |
+          set -euo pipefail
+          read -ra secrets <<<"$SECRETS"
+          base=(--set global.domain=example.com "${secrets[@]}")
+          out=$(helm template ci "$CHART" "${base[@]}")
+          if grep -qF 'app.kubernetes.io/component: backup' <<<"$out"; then
+            echo "::error::The default values should render no backup resources"; exit 1
+          fi
+          for missing in repository existingSecret; do
+            args=(--set backup.enabled=true --set backup.repository=s3:https://s3.example.com/b --set backup.existingSecret=ci-backup-secret)
+            args+=(--set "backup.$missing=")
+            if helm template ci "$CHART" "${base[@]}" "${args[@]}" > /dev/null 2>&1; then
+              echo "::error::backup.enabled without backup.$missing should fail to render"; exit 1
+            fi
+          done
+          enable=(--set backup.enabled=true --set backup.repository=s3:https://s3.example.com/b --set backup.existingSecret=ci-backup-secret)
+          out=$(helm template ci "$CHART" "${base[@]}" "${enable[@]}" --show-only templates/backup-cronjob.yaml)
+          for want in 'kind: CronJob' 'concurrencyPolicy: Forbid' 'runAsNonRoot: true' \
+              'readOnlyRootFilesystem: true' 'allowPrivilegeEscalation: false' 'name: ci-backup-secret' \
+              'value: "7"' 'value: "4"' 'value: "6"'; do
+            grep -qF -- "$want" <<<"$out" || { echo "::error::Backup render is missing: $want"; exit 1; }
+          done
+          # Every copy, in order: the databases before the attachments, each as
+          # its component's user (empty means the pod's, 65534).
+          cj='select(.kind == "CronJob") | .spec.jobTemplate.spec.template.spec'
+          pod=$(yq -N "$cj" <<<"$out")
+          order=$(yq -N '[.initContainers[].name] | join(",")' <<<"$pod")
+          want=raven-databases,thunderid,dkim-keys,secrets,attachments
+          [ "$order" = "$want" ] || { echo "::error::Backup init containers are '$order', want $want"; exit 1; }
+          users=$(yq -N '[.initContainers[] | .securityContext.runAsUser // ""] | join(",")' <<<"$pod")
+          [ "$users" = ",10001,999,," ] || { echo "::error::Backup init containers run as '$users', want ,10001,999,,"; exit 1; }
+          # Only the secrets container gets a token for the Kubernetes API.
+          token=$(yq -N '[(.initContainers[], .containers[]) | select(.volumeMounts | map(.name) | contains(["kube-api"])) | .name] | join(",")' <<<"$pod")
+          [ "$token" = secrets ] || { echo "::error::Containers with the API token are '$token', want secrets"; exit 1; }
+          for want in 'claimName: ci-raven-data' 'podAffinity:' 'name: ci-seaweedfs-s3' 'supplementalGroups:'; do
+            grep -qF -- "$want" <<<"$out" || { echo "::error::Backup render is missing: $want"; exit 1; }
+          done
+          if grep -qF 'fsGroup' <<<"$out"; then
+            echo "::error::The backup pod must not set fsGroup, or the kubelet changes the ownership of the volumes it backs up"; exit 1
+          fi
+          # Every volume the pod mounts and every Secret its Role names is one the
+          # chart renders, and the Role allows nothing but get.
+          every=(-f "$CHART/values-example.yaml" "${secrets[@]}" "${enable[@]}" --set nextcloud.enabled=true --set tuwunel.enabled=true)
+          full=$(helm template ci "$CHART" "${every[@]}")
+          role=$(yq -N 'select(.kind == "Role" and .metadata.name == "ci-backup")' <<<"$full")
+          verbs=$(yq -N '[.rules[].verbs[]] | join(",")' <<<"$role")
+          [ "$verbs" = get ] || { echo "::error::The backup Role allows '$verbs', want only get"; exit 1; }
+          rendered=$(yq -N 'select(.kind == "Secret") | .metadata.name' <<<"$full")
+          for name in $(yq -N '.rules[].resourceNames[]' <<<"$role"); do
+            grep -qxF "$name" <<<"$rendered" || { echo "::error::The backup Role names $name, which the chart doesn't render"; exit 1; }
+          done
+          # $s is a yq variable, not a shell one.
+          # shellcheck disable=SC2016
+          claims=$(yq -N 'select(.kind == "PersistentVolumeClaim") | .metadata.name' <<<"$full"
+                   yq -N 'select(.kind == "StatefulSet") | .metadata.name as $s | .spec.volumeClaimTemplates[].metadata.name + "-" + $s + "-0"' <<<"$full")
+          for claim in $(yq -N "$cj | .volumes[].persistentVolumeClaim.claimName | select(. != null)" <<<"$full"); do
+            grep -qxF "$claim" <<<"$claims" || { echo "::error::The backup pod mounts $claim, which the chart doesn't create"; exit 1; }
+          done
+          # With Nextcloud and Tuwunel too: Nextcloud's database, volume and bucket last,
+          # back to back,
+          # each copy as its owner, and Tuwunel's sidecar that starts its backup.
+          pod=$(yq -N "$cj" <<<"$full")
+          order=$(yq -N '[.initContainers[].name] | join(",")' <<<"$pod")
+          want=raven-databases,thunderid,dkim-keys,secrets,tuwunel,attachments,nextcloud-database,nextcloud-volume,nextcloud-files
+          [ "$order" = "$want" ] || { echo "::error::Backup init containers are '$order', want $want"; exit 1; }
+          users=$(yq -N '[.initContainers[] | .securityContext.runAsUser // ""] | join(",")' <<<"$pod")
+          [ "$users" = ",10001,999,,1000,,,33," ] || { echo "::error::Backup init containers run as '$users', want ,10001,999,,1000,,,33,"; exit 1; }
+          tuwunel=$(yq -N 'select(.kind == "StatefulSet" and .metadata.name == "ci-tuwunel") | .spec.template.spec' <<<"$full")
+          trigger=$(yq -N '[.shareProcessNamespace, (.containers[] | select(.name == "backup-trigger") | .name)] | join(",")' <<<"$tuwunel")
+          [ "$trigger" = "true,backup-trigger" ] || { echo "::error::Tuwunel's pod needs shareProcessNamespace and the backup-trigger sidecar, got '$trigger'"; exit 1; }
+          for copy in mail thunderid dkim nextcloud tuwunel secrets; do
+            only=$(helm template ci "$CHART" "${every[@]}" --set "backup.$copy.enabled=false" \
+              --show-only templates/backup-cronjob.yaml)
+            case $copy in
+              mail) gone='raven-databases attachments' ;;
+              dkim) gone=dkim-keys ;;
+              nextcloud) gone='nextcloud-database nextcloud-volume nextcloud-files' ;;
+              *) gone=$copy ;;
+            esac
+            for c in $gone; do
+              if [ -n "$(yq -N "$cj | .initContainers[] | select(.name == \"$c\") | .name" <<<"$only")" ]; then
+                echo "::error::backup.$copy.enabled false still renders the $c copy"; exit 1
+              fi
+            done
+          done
+          none=(--set backup.mail.enabled=false --set backup.thunderid.enabled=false --set backup.dkim.enabled=false
+                --set backup.nextcloud.enabled=false --set backup.tuwunel.enabled=false --set backup.secrets.enabled=false)
+          out=$(helm template ci "$CHART" "${every[@]}" "${none[@]}" \
+              --show-only templates/backup-cronjob.yaml)
+          if grep -qE 'initContainers|kind: (ServiceAccount|Role)' <<<"$out"; then
+            echo "::error::With every copy off, the backup should render no copy and no ServiceAccount"; exit 1
+          fi
+          for off in thunderid.persistence.enabled opendkim.persistence.enabled nextcloud.persistence.enabled tuwunel.backup.trigger.enabled; do
+            if helm template ci "$CHART" "${every[@]}" --set "$off=false" > /dev/null 2>&1; then
+              echo "::error::Backups with $off false should fail to render"; exit 1
+            fi
+          done
+          if helm template ci "$CHART" "${base[@]}" "${enable[@]}" --set seaweedfs.enabled=false > /dev/null 2>&1; then
+            echo "::error::backup.mail without the bundled SeaweedFS should fail to render"; exit 1
           fi
