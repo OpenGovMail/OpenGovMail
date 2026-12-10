@@ -26,6 +26,17 @@ Give secrets on the command line. Do not put them in the values file. Read [Secr
 | `raven.organizationUnitDomains` | Mail domains each ThunderID organization unit owns, keyed by its ID, main domain first. Empty gives the bundled `default` unit `global.domain`. Required with an external ThunderID. | `{"<ou-id>": ["example.com"]}` |
 | `raven.persistence.size` | Size of Raven's mailbox volume. | `5Gi` |
 
+## Autodiscovery
+
+| Field | Description | Example |
+|---|---|---|
+| `autodiscover.enabled` | Run the autodiscovery Deployment, Service and Ingress. TLS follows `global.tls`, with one certificate per domain from `global.tls.issuer`. | `false` |
+| `autodiscover.domains` | Domains to answer for. Empty answers for `global.domain`; a list replaces that entry. All domains point at `global.mailHostname` or `mail.<domain>`. The Ingress routes `autoconfig.<domain>` and `autodiscover.<domain>` for each entry. | `[example.com, example.org]` |
+| `autodiscover.image.repository` | Image that serves the responses. | `nginxinc/nginx-unprivileged` |
+| `autodiscover.image.tag` | Image tag. | `1.30-alpine3.24` |
+| `autodiscover.image.pullPolicy` | Image pull policy. | `IfNotPresent` |
+| `autodiscover.resources` | Resource requests and limits for the container. | `{requests: {cpu: 10m, memory: 16Mi}}` |
+
 ## Spam filtering
 
 | Field | Description | Example |

@@ -51,6 +51,13 @@ jobs:
           # shellcheck disable=SC2086
           helm template ci "$CHART" --set global.domain=example.com $SECRETS > /dev/null
 
+      - name: Render HTTP-only values
+        run: |
+          # An install without TLS must still render. The autodiscover Ingress
+          # then serves plain HTTP with no certificates.
+          # shellcheck disable=SC2086
+          helm template ci "$CHART" --set global.domain=example.com --set global.tls.enabled=false $SECRETS > /dev/null
+
       # Checks every rendered object against the Kubernetes schema, so a misspelled
       # field or a wrong type fails here instead of at install time. The last case
       # turns on every subchart that is off by default, so each one is checked.

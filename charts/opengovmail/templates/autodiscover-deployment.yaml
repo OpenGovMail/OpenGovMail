@@ -1,0 +1,80 @@
+{{- if .Values.autodiscover.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opengovmail-autodiscover
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "opengovmail.labels" . | nindent 4 }}
+    app.kubernetes.io/component: autodiscover
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "opengovmail.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: autodiscover
+  template:
+    metadata:
+      labels:
+        {{- include "opengovmail.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: autodiscover
+      annotations:
+        # Roll the pod when the autodiscover ConfigMap changes: nginx reads
+        # the conf at startup and the mounted file keeps the old content
+        # until kubelet syncs it.
+        checksum/config: {{ include (print $.Template.BasePath "/autodiscover-configmap.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: autodiscover
+          image: "{{ .Values.autodiscover.image.repository }}:{{ .Values.autodiscover.image.tag }}"
+          imagePullPolicy: {{ .Values.autodiscover.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.autodiscover.resources | nindent 12 }}
+          # tcpSocket probes only open the port: they send no HTTP request,
+          # so they pass without a Host header.
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          volumeMounts:
+            - name: conf
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+              readOnly: true
+            # The unprivileged image keeps its pid and temp files under /tmp,
+            # so this is all a read-only root filesystem needs.
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: conf
+          configMap:
+            name: opengovmail-autodiscover-conf
+        - name: tmp
+          emptyDir: {}
+{{- end }}

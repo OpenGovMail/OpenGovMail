@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Mail apps find the IMAP and SMTP settings automatically. The chart deploys a stock nginx that answers Thunderbird autoconfig and Outlook Autodiscover for the domains in `autodiscover.domains`, so there is no image of our own to build or release. It is off by default; set `autodiscover.enabled=true` and point `autoconfig.<domain>` and `autodiscover.<domain>` at the Ingress ([#414](https://github.com/OpenGovMail/OpenGovMail/pull/414)).
+
 ## [0.7.0] - 2026-12-07
 
 ### Added

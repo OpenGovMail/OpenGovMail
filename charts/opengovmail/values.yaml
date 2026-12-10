@@ -75,7 +75,8 @@ global:
     enabled: true
     # Staging by default so a first install cannot burn the Let's Encrypt
     # production duplicate-certificate limit (5/week per identical name set, and
-    # this chart issues two Certificates per install) while DNS and the HTTP-01
+    # this chart issues two Certificates per install, plus one per
+    # `autodiscover.domains` entry) while DNS and the HTTP-01
     # path are still being validated. Switch once `kubectl get certificate -n <ns>`
     # shows READY=True:
     #   --set global.tls.issuer=le-prod
@@ -97,6 +98,33 @@ opendkim:
 
 postfix:
   enabled: true
+
+# Serves Thunderbird autoconfig and Outlook Autodiscover so mail clients can
+# find the IMAP and SMTP settings from an email address alone. The responses
+# are static per domain, so they are rendered into an nginx ConfigMap and run
+# on the stock unprivileged nginx image; there is no OpenGovMail image for
+# this. Needs DNS for autoconfig.<domain> and autodiscover.<domain>. The
+# Ingress derives its hosts from the domains below, uses class traefik with
+# the websecure entrypoint when global.tls is on (web otherwise), and gets
+# per-domain certificates from cert-manager through the global.tls.issuer
+# cluster issuer. Off by default so an upgrade does not request certificates
+# for hostnames with no DNS records yet.
+autodiscover:
+  enabled: false
+  image:
+    repository: nginxinc/nginx-unprivileged
+    tag: "1.30-alpine3.24"
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 64Mi
+  # Domains served. Empty derives a single entry from global.domain. A list
+  # replaces that entry; extra entries serve additional domains, and all
+  # domains point at the same mail host.
+  domains: []
 
 unbound:
   enabled: false
