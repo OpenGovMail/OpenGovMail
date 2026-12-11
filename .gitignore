@@ -16,4 +16,3 @@ test/security/tls/testssl.sh/
 .lycheecache
 # Documentation website built by mkdocs
 site/
-.venv/

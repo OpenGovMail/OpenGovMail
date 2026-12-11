@@ -1,4 +1,4 @@
 # Python packages that build the documentation website. Used by
-# .github/workflows/docs-site.yml and by `mkdocs serve` run locally.
+# .github/workflows/docs-site.yml.
 mkdocs==1.6.1
 mkdocs-material==9.7.7

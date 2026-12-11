@@ -1,6 +1,5 @@
 # Builds the documentation website from docs/. The site is published to GitHub Pages
-# by .github/workflows/docs-site.yml. Preview it with `mkdocs serve`, as
-# CONTRIBUTING.md describes.
+# by .github/workflows/docs-site.yml.
 #
 # There is no nav: section on purpose. The navigation follows the folders and files
 # in docs/, so a page that is added, renamed or removed shows up on the site without
