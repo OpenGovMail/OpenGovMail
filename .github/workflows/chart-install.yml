@@ -2,7 +2,9 @@ name: Chart Install
 
 # Installs the chart in a kind cluster and runs helm test, so problems that only
 # show up at runtime fail here: pods that don't start, wrong Service names and
-# broken helm test hooks.
+# broken helm test hooks. Then it backs up, deletes the installation and restores
+# it as docs/how-to/restore.md describes, and checks that a message, its
+# attachment and the DKIM key came back.
 on:
   push:
     branches: [ main ]
@@ -23,10 +25,11 @@ jobs:
   install:
     name: Install in kind
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       CHART: charts/opengovmail
       NAMESPACE: opengovmail
+      RELEASE: ci
       # The version the installation guide installs.
       CERT_MANAGER_VERSION: v1.20.0
 
@@ -92,18 +95,105 @@ jobs:
               sleep 5
             done' > /dev/null 2>&1 &
 
+      # The backups go to an S3 server in another namespace, so they survive
+      # deleting the installation. test/install/values.yaml points the chart at it.
+      - name: Start the backup storage
+        run: |
+          kubectl apply -f test/install/restore-test.yaml
+          kubectl create configmap mail-client -n restore-test \
+            --from-file=mail-client.py=test/install/mail-client.py
+          kubectl wait job/make-bucket -n restore-test --for=condition=Complete --timeout=5m
+          kubectl wait pod/mail-client -n restore-test --for=condition=Ready --timeout=5m
+
+      # As in docs/how-to/back-up.md. The restore creates it again in the new namespace.
+      - name: Create the backup Secret
+        run: |
+          kubectl create namespace "$NAMESPACE"
+          kubectl apply -n "$NAMESPACE" -f test/install/backup-secret.yaml
+
       - name: Install the chart
         run: |
-          helm install ci "$CHART" \
+          helm install "$RELEASE" "$CHART" \
             --namespace "$NAMESPACE" \
-            --create-namespace \
             -f "$CHART/values-example.yaml" \
             -f test/install/values.yaml \
             --wait \
             --timeout 15m
 
       - name: Run helm test
-        run: helm test ci --namespace "$NAMESPACE" --logs --timeout 5m
+        run: helm test "$RELEASE" --namespace "$NAMESPACE" --logs --timeout 5m
+
+      # The originals that the restored installation must match: a message with an
+      # attachment, as Raven stores it, and the DKIM public key.
+      - name: Deliver a test message
+        run: |
+          client() { kubectl exec mail-client -n restore-test -- python /scripts/mail-client.py "$@"; }
+          client create-user
+          client send > "$RUNNER_TEMP/sent.json"
+          client fetch "$(jq -r '."message-id"' "$RUNNER_TEMP/sent.json")" > "$RUNNER_TEMP/before.json"
+          cat "$RUNNER_TEMP/before.json"
+          # Raven may rewrite headers as it stores them, but not the message itself.
+          diff <(jq -S '{"message-id", attachments}' "$RUNNER_TEMP/sent.json") \
+               <(jq -S '{"message-id", attachments}' "$RUNNER_TEMP/before.json")
+          kubectl exec "$RELEASE-opendkim-0" -n "$NAMESPACE" -- \
+            cat /etc/dkimkeys/example.com/mail.txt > "$RUNNER_TEMP/dkim-before.txt"
+          cat "$RUNNER_TEMP/dkim-before.txt"
+
+      # As in "Start a backup by hand" in docs/how-to/back-up.md, but it stops
+      # waiting as soon as the Job fails.
+      - name: Back up
+        run: |
+          kubectl create job backup-ci --from="cronjob/$RELEASE-backup" -n "$NAMESPACE"
+          status=""
+          for _ in $(seq 120); do
+            status=$(kubectl get job backup-ci -n "$NAMESPACE" \
+              -o jsonpath='{.status.conditions[?(@.status=="True")].type}')
+            case "$status" in *Complete*|*Failed*) break ;; esac
+            sleep 5
+          done
+          kubectl logs job/backup-ci -n "$NAMESPACE" --all-containers --prefix
+          case "$status" in
+            *Complete*) ;;
+            *) echo "::error::The backup Job didn't complete: ${status:-timed out}"; exit 1 ;;
+          esac
+
+      # Everything the chart made goes, its volumes included. The backups stay in
+      # the restore-test namespace.
+      - name: Delete the installation
+        run: |
+          helm uninstall "$RELEASE" --namespace "$NAMESPACE" --wait --timeout 5m
+          kubectl delete namespace "$NAMESPACE" --wait --timeout 5m
+          kubectl get pv
+
+      - name: Restore
+        env:
+          REPOSITORY: s3:http://s3.restore-test.svc.cluster.local:8333/opengovmail-backups
+        run: |
+          kubectl create namespace "$NAMESPACE"
+          kubectl apply -n "$NAMESPACE" -f test/install/backup-secret.yaml
+          NS="$NAMESPACE" test/install/restore.sh "$CHART/values-example.yaml" test/install/values.yaml
+
+      # The test user signs in with its old password, so ThunderID's data came back
+      # too. The new installation made a new DKIM key before the restore.
+      - name: Check the restored data
+        run: |
+          kubectl exec mail-client -n restore-test -- python /scripts/mail-client.py \
+            fetch "$(jq -r '."message-id"' "$RUNNER_TEMP/sent.json")" > "$RUNNER_TEMP/after.json"
+          cat "$RUNNER_TEMP/after.json"
+          if ! diff <(jq -S . "$RUNNER_TEMP/before.json") <(jq -S . "$RUNNER_TEMP/after.json"); then
+            echo "::error::The restored message isn't the one that was backed up"
+            exit 1
+          fi
+          kubectl exec "$RELEASE-opendkim-0" -n "$NAMESPACE" -- \
+            cat /etc/dkimkeys/example.com/mail.txt > "$RUNNER_TEMP/dkim-after.txt"
+          if ! diff "$RUNNER_TEMP/dkim-before.txt" "$RUNNER_TEMP/dkim-after.txt"; then
+            echo "::error::The restored DKIM public key isn't the one that was backed up"
+            exit 1
+          fi
+          echo "The message, its attachment and the DKIM key match the originals."
+
+      - name: Run helm test on the restored installation
+        run: helm test "$RELEASE" --namespace "$NAMESPACE" --logs --timeout 5m
 
       # Enough to debug a failure without a local cluster.
       - name: Show the cluster state
@@ -111,6 +201,12 @@ jobs:
         run: |
           echo "::group::Pods"
           kubectl get pods -A -o wide
+          echo "::endgroup::"
+          echo "::group::Backup storage and mail client"
+          kubectl describe pods -n restore-test || true
+          kubectl logs deployment/s3 -n restore-test --previous --tail=20 || true
+          kubectl logs deployment/s3 -n restore-test --tail=100 || true
+          kubectl logs job/make-bucket -n restore-test || true
           echo "::endgroup::"
           echo "::group::Certificates"
           kubectl get certificates,certificaterequests -n "$NAMESPACE" -o wide || true

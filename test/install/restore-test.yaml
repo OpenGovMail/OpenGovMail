@@ -1,0 +1,125 @@
+# What the restore test in CI (.github/workflows/chart-install.yml) needs outside
+# the OpenGovMail namespace, so that it survives deleting that namespace:
+#
+#   - s3: a SeaweedFS S3 server that stands in for the off-site backup storage,
+#     and a Job that creates the backup bucket in it.
+#   - mail-client: a pod that runs test/install/mail-client.py, to create a
+#     mailbox, deliver a message and read it back.
+#
+# The keys are placeholders for a throwaway cluster.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: restore-test
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: s3
+  namespace: restore-test
+stringData:
+  s3.json: |
+    {
+      "identities": [
+        {
+          "name": "backup",
+          "credentials": [{"accessKey": "ci-backup", "secretKey": "ci-backup-secret"}],
+          "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+        }
+      ]
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s3
+  namespace: restore-test
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: s3}
+  template:
+    metadata:
+      labels: {app: s3}
+    spec:
+      # Kubernetes would set S3_PORT=tcp://... for the s3 Service, and SeaweedFS
+      # reads it as its -s3.port flag and exits.
+      enableServiceLinks: false
+      containers:
+        - name: seaweedfs
+          # The version the chart's SeaweedFS subchart runs.
+          image: chrislusf/seaweedfs:4.51
+          env:
+            - name: POD_IP
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+          command:
+            - weed
+            - server
+            - -dir=/data
+            - -ip=$(POD_IP)
+            - -ip.bind=0.0.0.0
+            - -s3
+            - -s3.config=/etc/seaweedfs/s3.json
+          ports:
+            - {name: s3, containerPort: 8333}
+          readinessProbe:
+            tcpSocket: {port: s3}
+            periodSeconds: 5
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: config, mountPath: /etc/seaweedfs, readOnly: true}
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: config
+          secret: {secretName: s3}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: s3
+  namespace: restore-test
+spec:
+  selector: {app: s3}
+  ports:
+    - {name: s3, port: 8333, targetPort: s3}
+---
+# restic doesn't create a missing bucket, so the backup bucket is created first,
+# as docs/how-to/back-up.md asks. Retries until SeaweedFS answers.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: make-bucket
+  namespace: restore-test
+spec:
+  backoffLimit: 20
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: rclone
+          image: rclone/rclone:1.76.0
+          args: ["mkdir", "s3:opengovmail-backups"]
+          env:
+            - {name: RCLONE_CONFIG_S3_TYPE, value: s3}
+            - {name: RCLONE_CONFIG_S3_PROVIDER, value: SeaweedFS}
+            - {name: RCLONE_CONFIG_S3_ENDPOINT, value: "http://s3:8333"}
+            - {name: RCLONE_CONFIG_S3_ACCESS_KEY_ID, value: ci-backup}
+            - {name: RCLONE_CONFIG_S3_SECRET_ACCESS_KEY, value: ci-backup-secret}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: mail-client
+  namespace: restore-test
+spec:
+  restartPolicy: Never
+  containers:
+    - name: python
+      image: python:3.15-alpine
+      command: ["sleep", "86400"]
+      volumeMounts:
+        - {name: scripts, mountPath: /scripts, readOnly: true}
+  volumes:
+    - name: scripts
+      configMap: {name: mail-client}
