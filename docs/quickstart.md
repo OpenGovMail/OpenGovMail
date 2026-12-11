@@ -153,9 +153,12 @@ helm install cert-manager oci://quay.io/jetstack/charts/cert-manager \
      --set-string global.thunderAdmin.password='<your-admin-password>' \
      --set global.ravenIdp.clientSecret=$(openssl rand -hex 32) \
      --set global.ravenIdp.directAuthSecret=$(openssl rand -hex 32) \
+     --set backup.enabled=false \
      --namespace opengovmail \
      --create-namespace
    ```
+
+   This installation has no backups, so that you can try OpenGovMail quickly. Before you keep mail on the server, set up backups with [Back up OpenGovMail](how-to/back-up.md).
 
 ### Step 3: Make sure that OpenGovMail operates
 

@@ -170,6 +170,7 @@ The two issuers use the HTTP-01 challenge. Let's Encrypt connects to each hostna
 5. Do one of these:
    - For an installation with only email, remove the `nextcloud` and `tuwunel` blocks.
    - For the collaboration services, change their hostnames to your hostnames. [Add the collaboration services](how-to/enable-collaboration.md) tells you about them.
+6. Set up backups. Backups are on by default, and the installation stops until the `backup` block names your storage and a Secret. Do the steps in [Set up backups](how-to/back-up.md#set-up-backups) up to the values file, then continue here. To install without backups, set `backup.enabled` to `false`.
 
 `global.tls.issuer` sets the issuer. The example uses `le-prod`. To test DNS and the challenge before you use the production limit, start with `le-staging`. When the certificates are ready, change to `le-prod` and do an upgrade. Sign-in and Nextcloud do not operate with `le-staging` certificates.
 
@@ -255,6 +256,10 @@ We test the chart on k3s with one node. On a different cluster, do these changes
 - Postfix uses ports 25 and 587 as host ports. Raven uses ports 143 and 993 as host ports. Put them on one node. The MX record must point to the public IP address of this node.
 - Raven connects to ThunderID through the public name of the server on port 8090. The cluster must send traffic from a pod to the external IP address of its node (hairpin NAT). k3s does this.
 
+### Backup options
+
+Backups are on by default. [Back up OpenGovMail](how-to/back-up.md) sets up where the scheduled, encrypted backups go, off the node. [Restore OpenGovMail](how-to/restore.md) brings them back onto a new cluster.
+
 ### Upgrade options
 
 [Upgrade OpenGovMail](how-to/upgrade.md) gives the procedure to change to a new chart version. [CHANGELOG.md](../CHANGELOG.md) gives the changes in each version and the steps that an upgrade possibly needs.
@@ -268,12 +273,12 @@ helm history opengovmail -n opengovmail
 helm rollback opengovmail <revision> -n opengovmail
 ```
 
-A rollback restores the Kubernetes resources. It does not restore data. Before you return to an earlier release, read [CHANGELOG.md](../CHANGELOG.md). Look for releases that changed the stored data.
+A rollback restores the Kubernetes resources. It does not restore data. To bring back data, follow [Restore OpenGovMail](how-to/restore.md). Before you return to an earlier release, read [CHANGELOG.md](../CHANGELOG.md). Look for releases that changed the stored data.
 
 ### Uninstallation options
 
 > [!Warning]
-> Back up the volumes before you uninstall OpenGovMail. The uninstallation deletes the volumes that the chart creates directly. These include the Raven volume, which has all the mailboxes. To show the volumes, use `kubectl get pvc -n opengovmail`.
+> Take a backup before you uninstall OpenGovMail, as in [Back up OpenGovMail](how-to/back-up.md#start-a-backup-by-hand). The uninstallation deletes the volumes that the chart creates directly. These include the Raven volume, which has all the mailboxes. To show the volumes, use `kubectl get pvc -n opengovmail`.
 
 1. Uninstall the chart:
 

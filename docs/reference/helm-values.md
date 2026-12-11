@@ -81,13 +81,13 @@ Give secrets on the command line. Do not put them in the values file. Read [Secr
 
 ## Backups
 
-Backups are off by default. To turn them on, you create a Secret with the keys `RESTIC_PASSWORD`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, and set `backup.enabled`, `backup.repository` and `backup.existingSecret`. Keep a copy of `RESTIC_PASSWORD` outside the cluster. Without it, nobody can read the backups.
+Backups are on by default. You create a Secret with the keys `RESTIC_PASSWORD`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, and set `backup.repository` and `backup.existingSecret`. Until you set both, the chart doesn't install or upgrade. To run without backups, set `backup.enabled` to `false`. Keep a copy of `RESTIC_PASSWORD` outside the cluster. Without it, nobody can read the backups.
 
 The volumes are ReadWriteOnce, so each backup runs on one node. Everything it backs up must be on that node: the volumes of Raven, ThunderID, OpenDKIM, Nextcloud and Tuwunel. A single-node install meets this.
 
 | Field | Description | Example |
 |---|---|---|
-| `backup.enabled` | Run scheduled backups. | `false` |
+| `backup.enabled` | Run scheduled backups. On by default. `false` installs without backups. | `true` |
 | `backup.schedule` | When backups run, as a cron schedule. | `0 3 * * *` |
 | `backup.timeZone` | The time zone of the schedule. Empty uses the time zone of the cluster. | `Europe/Berlin` |
 | `backup.repository` | The restic repository, on S3-compatible storage off the node. Create its bucket first: with some storage, such as SeaweedFS and AWS S3, restic retries a missing bucket for about 15 minutes, then the run fails. | `s3:https://s3.example.com/opengovmail-backups` |

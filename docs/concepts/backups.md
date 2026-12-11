@@ -1,8 +1,8 @@
 # Backups
 
-OpenGovMail backs itself up with CronJobs in the Helm chart. Each run copies the data that a new cluster needs to bring back mail, attachments, DKIM keys, users and the chart's generated Secrets, encrypts it with [restic](https://restic.net/) and sends it to S3-compatible storage that you choose, off the node. Backups are off by default. You turn them on with `backup.enabled`.
+OpenGovMail backs itself up with CronJobs in the Helm chart. Each run copies the data that a new cluster needs to bring back mail, attachments, DKIM keys, users and the chart's generated Secrets, encrypts it with [restic](https://restic.net/) and sends it to S3-compatible storage that you choose, off the node. Backups are on by default: the chart doesn't install until you give it the storage and a Secret, or turn backups off with `backup.enabled: false`.
 
-> This page describes the backup design. Chart 0.6.1 doesn't include the backup CronJobs yet. The work is tracked in [issue #473](https://github.com/OpenGovMail/OpenGovMail/issues/473).
+> This page describes the backup design, from chart 0.7.0. [Back up OpenGovMail](../how-to/back-up.md) turns backups on, and [Restore OpenGovMail](../how-to/restore.md) restores them onto a new cluster.
 
 ## Background
 
@@ -74,7 +74,7 @@ Every OpenGovMail volume is ReadWriteOnce, so only one node can mount it at a ti
 
 The recovery point objective (RPO) is how much recent data you can lose. It follows the backup schedule: with a daily backup, a restore brings back the state of up to 24 hours earlier. To lose less, run backups more often.
 
-The recovery time objective (RTO) is how long a restore can take. It depends on the size of your mailboxes and attachments, the speed of your storage and network, and the time to set up a new cluster, so OpenGovMail doesn't fix one for you. Set a target for your deployment, and measure it with a test restore before you rely on it. The project's own CI also tests a full restore, as [issue #480](https://github.com/OpenGovMail/OpenGovMail/issues/480) tracks.
+The recovery time objective (RTO) is how long a restore can take. It depends on the size of your mailboxes and attachments, the speed of your storage and network, and the time to set up a new cluster, so OpenGovMail doesn't fix one for you. Set a target for your deployment, and measure it with a [test restore](../how-to/restore.md) before you rely on it. The project's own CI also tests a full restore, as [issue #480](https://github.com/OpenGovMail/OpenGovMail/issues/480) tracks.
 
 ## Comparison with other approaches
 
@@ -88,6 +88,8 @@ The recovery time objective (RTO) is how long a restore can take. It depends on 
 ## Related resources
 
 - [Overview of the architecture](architecture.md)
+- [Back up OpenGovMail](../how-to/back-up.md)
+- [Restore OpenGovMail](../how-to/restore.md)
 - [Upgrade OpenGovMail](../how-to/upgrade.md)
 - [Tuwunel backups](../../charts/opengovmail/charts/tuwunel/README.md#backups)
 - [restic documentation](https://restic.readthedocs.io/)
