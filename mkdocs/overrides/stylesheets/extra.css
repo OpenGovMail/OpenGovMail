@@ -1,0 +1,162 @@
+/*
+ * Custom look for the OpenGovMail documentation website, following
+ * https://squidfunk.github.io/mkdocs-material/setup/changing-the-colors/#custom-colors
+ * and https://squidfunk.github.io/mkdocs-material/customization/#additional-css.
+ */
+
+/* Brand colors: a deep civic blue with a teal accent. */
+:root {
+  --ogm-blue: #1d3f72;
+  --ogm-blue-light: #2f5d9e;
+  --ogm-blue-dark: #142c52;
+  --ogm-teal: #0e9f8e;
+  --ogm-teal-light: #3cc2b1;
+  --ogm-radius: 0.5rem;
+}
+
+[data-md-color-primary="custom"] {
+  --md-primary-fg-color: var(--ogm-blue);
+  --md-primary-fg-color--light: var(--ogm-blue-light);
+  --md-primary-fg-color--dark: var(--ogm-blue-dark);
+  --md-primary-bg-color: #ffffff;
+  --md-primary-bg-color--light: rgba(255, 255, 255, 0.7);
+}
+
+[data-md-color-accent="custom"] {
+  --md-accent-fg-color: var(--ogm-teal);
+  --md-accent-fg-color--transparent: rgba(14, 159, 142, 0.1);
+}
+
+/* Light mode: links in the brand blue. */
+[data-md-color-scheme="default"] {
+  --md-typeset-a-color: var(--ogm-blue-light);
+}
+
+/* Dark mode: a blue-tinted background, with lighter links that stay readable. */
+[data-md-color-scheme="slate"] {
+  --md-hue: 215;
+  --md-typeset-a-color: #7fb0f0;
+  --md-accent-fg-color: var(--ogm-teal-light);
+}
+
+/* Header: a gradient from the brand blue to teal. */
+.md-header {
+  background: linear-gradient(90deg, var(--ogm-blue-dark) 0%, var(--ogm-blue) 55%, #17707a 100%);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+/* The logo is transparent with maroon and green strokes, so it sits on a white
+   badge to stay visible on the blue header. */
+.md-header__button.md-logo img,
+.md-nav__button.md-logo img {
+  height: 2rem;
+  width: 2rem;
+  padding: 0.15rem;
+  background-color: #ffffff;
+  border-radius: 0.5rem;
+  object-fit: contain;
+}
+
+.md-header__title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* Wider content area on large screens. */
+.md-grid {
+  max-width: 1360px;
+}
+
+/* Headings. */
+.md-typeset h1 {
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--md-default-fg-color);
+}
+
+.md-typeset h2 {
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--md-default-fg-color--lightest);
+}
+
+.md-typeset h3 {
+  font-weight: 650;
+}
+
+/* Links: underline on hover only. */
+.md-typeset a {
+  text-underline-offset: 0.2em;
+}
+
+.md-typeset a:hover {
+  text-decoration: underline;
+}
+
+/* Navigation: mark the current page clearly. */
+.md-nav__link--active {
+  font-weight: 700;
+}
+
+.md-nav--primary .md-nav__item--section > .md-nav__link {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.68rem;
+  color: var(--md-default-fg-color--light);
+}
+
+/* Code blocks and inline code. */
+.md-typeset pre > code,
+.md-typeset .highlight {
+  border-radius: var(--ogm-radius);
+}
+
+.md-typeset code {
+  border-radius: 0.3rem;
+}
+
+/* Admonitions and collapsible blocks. */
+.md-typeset .admonition,
+.md-typeset details {
+  border-radius: var(--ogm-radius);
+  border-width: 0 0 0 4px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* Tables: rounded, with a tinted header row and striped rows. */
+.md-typeset table:not([class]) {
+  border-radius: var(--ogm-radius);
+  overflow: hidden;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  box-shadow: none;
+}
+
+.md-typeset table:not([class]) th {
+  background-color: var(--md-primary-fg-color);
+  color: var(--md-primary-bg-color);
+  font-weight: 600;
+}
+
+.md-typeset table:not([class]) tbody tr:nth-child(even) {
+  background-color: var(--md-default-fg-color--lightest);
+}
+
+/* Keyboard keys. */
+.md-typeset kbd {
+  border-radius: 0.3rem;
+}
+
+/* Center Mermaid diagrams. */
+.md-typeset .mermaid {
+  text-align: center;
+}
+
+/* Footer: match the header. */
+.md-footer {
+  background-color: var(--ogm-blue-dark);
+}
+
+.md-footer-meta {
+  background-color: rgba(0, 0, 0, 0.25);
+}
