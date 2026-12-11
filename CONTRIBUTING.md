@@ -75,6 +75,20 @@ vale .
 
 The settings are in `.markdownlint-cli2.yaml`, `lychee.toml` and `.vale.ini`.
 
+### Preview the documentation website
+
+The pages in `docs/` are also published as a website with [MkDocs](https://www.mkdocs.org/) and the Material theme. Every push to `main` that changes `docs/` publishes the site again, so a page you add, change or remove shows up there without other steps. The navigation follows the folders and files in `docs/`, and `docs/README.md` is the home page.
+
+To see a change the way the site shows it, run:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r mkdocs/requirements.txt
+.venv/bin/mkdocs serve --strict
+```
+
+Then open <http://127.0.0.1:8000>. The page reloads when you save a file. CI builds the site with `--strict` for every pull request that changes `docs/`, so a link to a missing page or heading fails the check. Links from `docs/` to files outside it, such as `../CONTRIBUTING.md`, point to the file on GitHub. The settings are in `mkdocs.yml`.
+
 ## Contribution workflow
 
 ### Fork and clone

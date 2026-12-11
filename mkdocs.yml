@@ -1,0 +1,70 @@
+# Builds the documentation website from docs/. The site is published to GitHub Pages
+# by .github/workflows/docs-site.yml. Preview it with `mkdocs serve`, as
+# CONTRIBUTING.md describes.
+#
+# There is no nav: section on purpose. The navigation follows the folders and files
+# in docs/, so a page that is added, renamed or removed shows up on the site without
+# a change here. docs/README.md is the home page.
+site_name: OpenGovMail documentation
+site_url: https://opengovmail.github.io/OpenGovMail/
+site_description: Install, run and use OpenGovMail, a self-hosted email and collaboration platform.
+repo_url: https://github.com/OpenGovMail/OpenGovMail
+repo_name: OpenGovMail/OpenGovMail
+edit_uri: edit/main/docs/
+docs_dir: docs
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+# Links from docs/ to files outside it, such as ../CONTRIBUTING.md or a chart README,
+# are pointed at the file on GitHub. See mkdocs/hooks.py.
+hooks:
+  - mkdocs/hooks.py
+
+# Every link inside docs/ must point to a page or heading that exists. The build runs
+# with --strict, so a broken link fails it.
+validation:
+  links:
+    absolute_links: relative_to_docs
+    anchors: warn
+    unrecognized_links: warn
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tasklist:
+      custom_checkbox: true
