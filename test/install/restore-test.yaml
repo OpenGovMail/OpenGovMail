@@ -114,10 +114,19 @@ metadata:
   namespace: restore-test
 spec:
   restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
   containers:
     - name: python
       image: python:3.15-alpine
       command: ["sleep", "86400"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
       volumeMounts:
         - {name: scripts, mountPath: /scripts, readOnly: true}
   volumes:
