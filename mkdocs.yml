@@ -11,28 +11,80 @@ repo_url: https://github.com/OpenGovMail/OpenGovMail
 repo_name: OpenGovMail/OpenGovMail
 edit_uri: edit/main/docs/
 docs_dir: docs
+copyright: Copyright &copy; OpenGovMail contributors. Licensed under the Apache License 2.0.
 
+# The look follows the Material for MkDocs customization guide:
+# https://squidfunk.github.io/mkdocs-material/customization/
+# Files in custom_dir, such as the stylesheet and favicon, are copied into the site.
 theme:
   name: material
+  custom_dir: mkdocs/overrides
+  language: en
+  icon:
+    logo: material/email-fast-outline
+    repo: fontawesome/brands/github
+    edit: material/pencil-outline
+  favicon: assets/images/favicon.svg
+  font:
+    text: Inter
+    code: JetBrains Mono
   features:
+    - navigation.instant
+    - navigation.instant.progress
+    - navigation.tracking
+    - navigation.path
     - navigation.sections
     - navigation.indexes
     - navigation.top
     - navigation.footer
+    - toc.follow
+    - search.suggest
     - search.highlight
+    - search.share
     - content.code.copy
+    - content.code.annotate
     - content.action.edit
+    - content.tooltips
+  # Colors are set in mkdocs/overrides/stylesheets/extra.css.
   palette:
+    - media: "(prefers-color-scheme)"
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
     - media: "(prefers-color-scheme: light)"
       scheme: default
+      primary: custom
+      accent: custom
       toggle:
-        icon: material/weather-night
+        icon: material/brightness-7
         name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
+      primary: custom
+      accent: custom
       toggle:
-        icon: material/weather-sunny
-        name: Switch to light mode
+        icon: material/brightness-4
+        name: Switch to system preference
+
+extra_css:
+  - stylesheets/extra.css
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/OpenGovMail/OpenGovMail
+      name: OpenGovMail on GitHub
+    - icon: fontawesome/brands/slack
+      link: https://join.slack.com/t/lsflk/shared_invite/zt-4ddz9zqnn-8lnG12b9Ty1Pclnx_hdIwA
+      name: Join the OpenGovMail Slack
+
+plugins:
+  - search
+  # Downloads the web fonts and other external assets at build time and serves them
+  # from the site, so readers' browsers don't contact Google Fonts or other hosts.
+  - privacy
 
 # Links from docs/ to files outside it, such as ../CONTRIBUTING.md or a chart README,
 # are pointed at the file on GitHub. See mkdocs/hooks.py.
@@ -56,7 +108,13 @@ markdown_extensions:
   - tables
   - toc:
       permalink: true
+  - abbr
   - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.keys
+  - pymdownx.mark
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
@@ -65,5 +123,7 @@ markdown_extensions:
         - name: mermaid
           class: mermaid
           format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
   - pymdownx.tasklist:
       custom_checkbox: true
