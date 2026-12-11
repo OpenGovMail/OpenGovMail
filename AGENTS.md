@@ -19,7 +19,7 @@ Raven lives in its own repository, [OpenGovMail/raven](https://github.com/OpenGo
 | `services/smtp/`, `services/dkim/`, `services/metadata-service/` | Dockerfiles for the images CI publishes |
 | `infra/` | Cluster setup applied once, such as the cert-manager issuers |
 | `docs/` | Documentation, organized by topic type (see [docs/style-guide.md](docs/style-guide.md)) |
-| `mkdocs.yml`, `mkdocs/` | Settings, link hook and pinned packages for the documentation website built from `docs/` |
+| `website/` | The Docusaurus documentation website built from `docs/`: settings, landing page, theme and pinned packages |
 | `test/` | Load and security tests |
 | `.github/workflows/` | CI: chart lint and render, image builds, chart publishing, GitHub releases, pull request title and issue checks, Trivy scans, docs lint and link checks, and the documentation website build and publish |
 

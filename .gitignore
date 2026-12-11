@@ -14,8 +14,7 @@ test/security/tls/testssl.sh/
 
 
 .lycheecache
-# Documentation website built by mkdocs
-site/
-
-# Fonts and assets downloaded by the mkdocs privacy plugin
-.cache/
+# Documentation website: packages and build output (see website/)
+website/node_modules/
+website/build/
+website/.docusaurus/
