@@ -19,8 +19,9 @@ Raven lives in its own repository, [OpenGovMail/raven](https://github.com/OpenGo
 | `services/smtp/`, `services/dkim/`, `services/metadata-service/` | Dockerfiles for the images CI publishes |
 | `infra/` | Cluster setup applied once, such as the cert-manager issuers |
 | `docs/` | Documentation, organized by topic type (see [docs/style-guide.md](docs/style-guide.md)) |
+| `mkdocs.yml`, `mkdocs/` | Settings, link hook and pinned packages for the documentation website built from `docs/` |
 | `test/` | Load and security tests |
-| `.github/workflows/` | CI: chart lint and render, image builds, chart publishing, GitHub releases, pull request title and issue checks, Trivy scans, docs lint and link checks |
+| `.github/workflows/` | CI: chart lint and render, image builds, chart publishing, GitHub releases, pull request title and issue checks, Trivy scans, docs lint and link checks, and the documentation website build and publish |
 
 Nextcloud and ThunderID are pulled in as remote chart dependencies. The `.tgz` files and `Chart.lock` under `charts/opengovmail/` are build output and are not committed.
 
