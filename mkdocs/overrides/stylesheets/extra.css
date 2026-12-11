@@ -4,62 +4,49 @@
  * and https://squidfunk.github.io/mkdocs-material/customization/#additional-css.
  */
 
-/* Brand colors, taken from the OpenGovMail logo: maroon, orange, gold and green. */
+/* Brand colors: a deep civic blue with a teal accent. */
 :root {
-  --ogm-maroon: #8d153a;
-  --ogm-maroon-light: #b02a55;
-  --ogm-maroon-dark: #5e0e27;
-  --ogm-orange: #eb7400;
-  --ogm-gold: #ffbe29;
-  --ogm-green: #00534e;
+  --ogm-blue: #1d3f72;
+  --ogm-blue-light: #2f5d9e;
+  --ogm-blue-dark: #142c52;
+  --ogm-teal: #0e9f8e;
+  --ogm-teal-light: #3cc2b1;
   --ogm-radius: 0.5rem;
 }
 
 [data-md-color-primary="custom"] {
-  --md-primary-fg-color: var(--ogm-maroon);
-  --md-primary-fg-color--light: var(--ogm-maroon-light);
-  --md-primary-fg-color--dark: var(--ogm-maroon-dark);
+  --md-primary-fg-color: var(--ogm-blue);
+  --md-primary-fg-color--light: var(--ogm-blue-light);
+  --md-primary-fg-color--dark: var(--ogm-blue-dark);
   --md-primary-bg-color: #ffffff;
   --md-primary-bg-color--light: rgba(255, 255, 255, 0.7);
 }
 
 [data-md-color-accent="custom"] {
-  --md-accent-fg-color: var(--ogm-orange);
-  --md-accent-fg-color--transparent: rgba(235, 116, 0, 0.1);
+  --md-accent-fg-color: var(--ogm-teal);
+  --md-accent-fg-color--transparent: rgba(14, 159, 142, 0.1);
 }
 
-/* Light mode: links in the logo's green. */
+/* Light mode: links in the brand blue. */
 [data-md-color-scheme="default"] {
-  --md-typeset-a-color: var(--ogm-green);
+  --md-typeset-a-color: var(--ogm-blue-light);
 }
 
-/* Dark mode: a warm background, with gold links that stay readable. */
+/* Dark mode: a blue-tinted background, with lighter links that stay readable. */
 [data-md-color-scheme="slate"] {
-  --md-hue: 345;
-  --md-typeset-a-color: var(--ogm-gold);
-  --md-accent-fg-color: var(--ogm-gold);
+  --md-hue: 215;
+  --md-typeset-a-color: #7fb0f0;
+  --md-accent-fg-color: var(--ogm-teal-light);
 }
 
-/* Header: maroon, with a thin stripe in the logo's colors along the bottom. */
+/* Header: a gradient from the brand blue to teal. */
 .md-header {
-  background: linear-gradient(90deg, var(--ogm-maroon-dark) 0%, var(--ogm-maroon) 100%);
+  background: linear-gradient(90deg, var(--ogm-blue-dark) 0%, var(--ogm-blue) 55%, #17707a 100%);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
-.md-header::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: linear-gradient(90deg,
-    var(--ogm-green) 0 25%, var(--ogm-orange) 25% 50%,
-    var(--ogm-gold) 50% 75%, var(--ogm-maroon-light) 75% 100%);
-}
-
 /* The logo is transparent with maroon and green strokes, so it sits on a white
-   badge to stay visible on the maroon header. */
+   badge to stay visible on the blue header. */
 .md-header__button.md-logo img,
 .md-nav__button.md-logo img {
   height: 2rem;
@@ -167,7 +154,7 @@
 
 /* Footer: match the header. */
 .md-footer {
-  background-color: var(--ogm-maroon-dark);
+  background-color: var(--ogm-blue-dark);
 }
 
 .md-footer-meta {
