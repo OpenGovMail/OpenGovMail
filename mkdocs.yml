@@ -20,11 +20,12 @@ theme:
   name: material
   custom_dir: mkdocs/overrides
   language: en
+  # The OpenGovMail logo, the same image as the GitHub organization's avatar.
+  logo: assets/images/logo.png
+  favicon: assets/images/logo.png
   icon:
-    logo: material/email-fast-outline
     repo: fontawesome/brands/github
     edit: material/pencil-outline
-  favicon: assets/images/favicon.svg
   font:
     text: Inter
     code: JetBrains Mono
