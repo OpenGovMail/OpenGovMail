@@ -1,203 +1,111 @@
-# 📊 Load Testing Suite
+# Run the load test
 
-This directory contains the load testing suite for the OpenGovMail Mail Server using [Locust](https://locust.io/). The tests simulate real-world email traffic patterns including SMTP sending and IMAP operations.
+This load test sends mail and reads mailboxes on an OpenGovMail server with [Locust](https://locust.io/), so you can see how the server behaves under load. It signs in as users that already exist on the server and checks every reply. A request counts as successful only when the server gives the reply a working mail app expects.
 
-## 📁 Files Overview
+The test uses two kinds of Locust user:
 
-- **`locustfile.py`** - Main Locust configuration file that orchestrates all load tests
-- **`smtp_tester.py`** - SMTP load testing scenarios (sending emails)
-- **`imap_tester.py`** - IMAP load testing scenarios (reading, managing emails)
-- **`config.py`** - Email server configuration and settings
-- **`user_manager.py`** - User management utilities for test users
-- **`data_generator.py`** - Generates realistic test data (emails, attachments)
-- **`requirements.txt`** - Python dependencies
-- **`test_data/`** - Directory containing test users and attachments
+| User | Tag | What it does |
+|---|---|---|
+| `SMTPLoadTester` | `smtp` | Connects to port 587, upgrades with STARTTLS, signs in and sends plain text, HTML, attachment and bulk messages to other test users |
+| `IMAPLoadTester` | `imap` | Connects to port 993 over TLS, signs in, then checks the inbox, lists folders or fetches the newest messages |
 
-## 🚀 Quick Start
+Each task opens its own connection. Locust reports the connection and sign-in as `login`, and the rest of the task under the task's name.
 
-### Prerequisites
+## Before you begin
 
-1. Python 3.8 or higher
-2. OpenGovMail Mail Server running and accessible
+You need:
 
-### Step 1: Create Test Users
+- Python 3.12 or later on the machine that sends the load.
+- Network access from that machine to ports 587 and 993 on the server.
+- Test users on the server. Create them as [Add users](../../docs/how-to/add-users.md) describes. The test doesn't create users, and it stops at start if it has none.
+- If the server's certificate is signed by a private or self-signed CA, a PEM file with that CA certificate.
 
-Before you run any load tests, create the test users as [Add users](../../docs/how-to/add-users.md) describes. Then list them in `test_data/users.csv`:
+The chart's default Postfix settings allow 10 connections a minute from one client address. Above that, Postfix refuses connections from the load generator, and the test reports them as `rate_limited` failures.
 
-```csv
-username,email,password
-testuser001,testuser001@example.com,<password>
-```
+## Set up
 
-If the file doesn't exist, the tests generate one with sample users that aren't on the server, and every login fails.
+1. From the repository root, create a virtual environment in this folder and install the pinned dependencies:
 
-### Step 2: Installation
+   ```bash
+   cd test/load
+   python3 -m venv .venv
+   . .venv/bin/activate
+   pip install --require-hashes -r requirements.txt
+   ```
 
-1. Create and activate a virtual environment (recommended):
+   `--require-hashes` makes pip refuse any package that doesn't match the hash in `requirements.txt`.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate  # On macOS/Linux
-# or
-.venv\Scripts\activate  # On Windows
-```
+2. List the test users in `test_data/users.csv`, with a header row:
 
-1. Install dependencies:
+   ```csv
+   username,email,password
+   <username>,<username>@example.com,<password>
+   ```
 
-```bash
-pip install -r requirements.txt
-```
+   The test signs in with `username` and `password`, and sends mail to the `email` addresses. Git ignores `test_data/` and `results/`, so the passwords aren't committed.
 
-### Configuration
+## Settings
 
-Set the mail domain as an environment variable or create a `.env` file:
+The mail server comes from Locust's `--host` option. Everything else comes from environment variables. There is no settings file.
 
-```bash
-export MAIL_DOMAIN=your-domain.com
-```
+| Setting | Default | What it sets |
+|---|---|---|
+| `--host` or `LOCUST_HOST` | None, required | The mail server's hostname, such as `mail.example.com`. A URL such as `https://mail.example.com` also works, for the Locust web UI. Ports in it are ignored |
+| `LOAD_TEST_CA_FILE` | The system's trusted CAs | A PEM file with the CA that signed the server's certificate |
+| `LOAD_TEST_USERS_FILE` | `test_data/users.csv` in this folder | The users file |
+| `LOAD_TEST_TIMEOUT` | `30` | Seconds to wait for a reply before a request fails as `timeout` |
 
-Or create a `.env` file in the `test/load` directory:
+The test always verifies the server's certificate and hostname, and you can't turn that off. Connect with the hostname on the certificate. If the load generator can't resolve it, add it to `/etc/hosts`.
 
-```text
-MAIL_DOMAIN=your-domain.com
-```
+The test stops at start, with exit status 1, if the host, the users file or the CA file is missing or wrong.
 
-## 📋 Running Load Tests
+## Run the test
 
-### Interactive Mode (Web UI)
-
-Run Locust with the web interface to manually control the load test:
+Run the test without the web UI, for 5 minutes with 20 users, and save the results:
 
 ```bash
-locust -f locustfile.py --host https://your-domain.com
+mkdir -p results
+LOAD_TEST_CA_FILE=<path to ca.pem> locust -f locustfile.py \
+  --headless --host mail.example.com \
+  --users 20 --spawn-rate 2 --run-time 5m \
+  --csv results/run --html results/run.html
 ```
 
-Then open your browser to `http://localhost:8089` and configure:
+To run only one kind of user, add `--tags smtp` or `--tags imap`.
 
-- Number of users
-- Spawn rate (users per second)
-- Host URL
+To use the web UI instead, leave out `--headless`, `--users`, `--spawn-rate` and `--run-time`, and open `http://localhost:8089`.
 
-### Headless Mode (Automated)
+## Read the results
 
-Run Locust in headless mode with predefined parameters:
+Locust exits with status 1 if any request failed. Each failure starts with its error class:
+
+| Error class | Meaning |
+|---|---|
+| `rate_limited` | A 4xx reply saying the client sent too much, such as `421 4.7.0 Error: too many connections` from Postfix or `451 4.7.1 Ratelimit exceeded` from Rspamd |
+| `greylisted` | A 4xx reply from greylisting, such as `451 4.7.1 Try again later` |
+| `temporary` | Any other 4xx reply, including 421, 450, 451 and 452 |
+| `permanent` | Any 5xx reply, such as `535 5.7.8` for a wrong password |
+| `timeout` | No reply within `LOAD_TEST_TIMEOUT` |
+| `connection` | The connection was refused, reset or closed |
+| `tls` | The TLS handshake or the certificate check failed |
+| `rejected` | IMAP only: the server answered `NO`, such as for a wrong password |
+| `protocol` | Any other unexpected reply |
+
+A rate-limit or greylisting reply is a failure, because a mail app would have to retry. The rate the server can sustain is the rate it reaches without them.
+
+## Run the unit tests
+
+The unit tests check how replies are classified and how settings are read. They need only Python:
 
 ```bash
-locust \
-  -f locustfile.py \
-  --headless \
-  -u 10 \
-  -r 2 \
-  --run-time 60s \
-  --host https://your-domain.com \
-  --html report.html \
-  --csv results \
-  --logfile locust.log \
-  --loglevel INFO
+python3 -m unittest -v
 ```
 
-#### Parameters Explained
+## Update the dependencies
 
-- `-f locustfile.py` - Locust file to use
-- `--headless` - Run without web UI
-- `-u 10` - Number of concurrent users to simulate
-- `-r 2` - Spawn rate (users spawned per second)
-- `--run-time 60s` - Test duration (60 seconds)
-- `--host https://your-domain.com` - Target mail server
-- `--html report.html` - Generate HTML report
-- `--csv results` - Generate CSV results (creates results_stats.csv, results_failures.csv, results_stats_history.csv)
-- `--logfile locust.log` - Log file location
-- `--loglevel INFO` - Logging level
-
-### Custom Test Scenarios
-
-#### Light Load Test (5 users, 30 seconds)
+`requirements.in` lists the direct dependencies. `requirements.txt` pins every package to one version and hash, for Python 3.12 on Linux. To update them, edit `requirements.in` if needed, then regenerate `requirements.txt` with Docker:
 
 ```bash
-locust \
-  -f locustfile.py \
-  --headless \
-  -u 5 \
-  -r 1 \
-  --run-time 30s \
-  --host https://your-domain.com \
-  --html report-light.html
+docker run --rm --platform linux/amd64 -v "$PWD":/w -w /w python:3.12-slim sh -c \
+  'pip install -q pip-tools && pip-compile --quiet --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url --upgrade --output-file requirements.txt requirements.in'
 ```
-
-#### Heavy Load Test (50 users, 5 minutes)
-
-```bash
-locust \
-  -f locustfile.py \
-  --headless \
-  -u 50 \
-  -r 5 \
-  --run-time 5m \
-  --host https://your-domain.com \
-  --html report-heavy.html \
-  --csv results-heavy
-```
-
-#### SMTP Only Test
-
-```bash
-locust \
-  -f locustfile.py \
-  --headless \
-  -u 10 \
-  -r 2 \
-  --run-time 60s \
-  --host https://your-domain.com \
-  --tags smtp
-```
-
-#### IMAP Only Test
-
-```bash
-locust \
-  -f locustfile.py \
-  --headless \
-  -u 10 \
-  -r 2 \
-  --run-time 60s \
-  --host https://your-domain.com \
-  --tags imap
-```
-
-## 📊 Understanding Results
-
-### HTML Report
-
-The HTML report (`report.html`) includes:
-
-- Request statistics (RPS, response times, failures)
-- Charts showing performance over time
-- Percentile response times (50th, 66th, 75th, 80th, 90th, 95th, 98th, 99th, 100th)
-- Total request count and failure rate
-
-### CSV Results
-
-Three CSV files are generated:
-
-- `results_stats.csv` - Aggregated statistics per request type
-- `results_failures.csv` - Details of all failures
-- `results_stats_history.csv` - Time-series data of statistics
-
-### Log File
-
-The `locust.log` file contains detailed logs of the test execution, useful for debugging failures.
-
-## 📚 Resources
-
-- [Locust Documentation](https://docs.locust.io/)
-- [Writing Locust Tests](https://docs.locust.io/en/stable/writing-a-locustfile.html)
-- [Locust Configuration](https://docs.locust.io/en/stable/configuration.html)
-
-## 🆘 Support
-
-For issues or questions:
-
-1. Check the log files (`locust.log`)
-2. Review the test/load test results
-3. Consult the OpenGovMail Mail documentation
-4. Open an issue in the repository

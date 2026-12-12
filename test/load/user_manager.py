@@ -1,54 +1,53 @@
-# user_manager.py - Test user account management
-import os
+# user_manager.py - The test users, read from users.csv
+"""
+Users must already exist on the server. The test never invents users: a
+missing or empty file stops the test at start.
+"""
 import csv
 import random
-from faker import Faker
-from config import MAIL_DOMAIN
+
+import config
+
+REQUIRED_COLUMNS = ("username", "email", "password")
+
+
+def load_users(path=None):
+    """Read and check the users file. Raise config.ConfigError if it can't be used."""
+    path = path or config.USERS_FILE
+    try:
+        with open(path, newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            missing = [c for c in REQUIRED_COLUMNS if c not in (reader.fieldnames or [])]
+            if missing:
+                raise config.ConfigError(
+                    f"{path} needs a header row with the columns {', '.join(REQUIRED_COLUMNS)}; "
+                    f"missing: {', '.join(missing)}."
+                )
+            users = []
+            for line, row in enumerate(reader, start=2):
+                empty = [c for c in REQUIRED_COLUMNS if not (row.get(c) or "").strip()]
+                if empty:
+                    raise config.ConfigError(f"{path} line {line} has no {', '.join(empty)}.")
+                users.append({c: row[c].strip() for c in REQUIRED_COLUMNS})
+    except FileNotFoundError:
+        raise config.ConfigError(
+            f"No users file at {path}. Create the users on the server and list them there, "
+            "or point LOAD_TEST_USERS_FILE at the file."
+        ) from None
+    if not users:
+        raise config.ConfigError(f"{path} lists no users.")
+    return users
 
 
 class TestUserManager:
-    """Manage test user accounts"""
-    
-    def __init__(self, users_file="test_data/users.csv"):
-        self.users_file = users_file
-        self.users = self._load_users()
-    
-    def _load_users(self):
-        """Load test users from CSV file"""
-        users = []
-        if os.path.exists(self.users_file):
-            with open(self.users_file, 'r') as f:
-                reader = csv.DictReader(f)
-                users = list(reader)
-        else:
-            # Create sample users if file doesn't exist
-            users = self._create_sample_users()
-            self._save_users(users)
-        
-        return users
-    
-    def _create_sample_users(self):
-        """Create sample test users"""
-        fake = Faker()
-        users = []
-        for i in range(100):
-            users.append({
-                'username': f'testuser{i:03d}',
-                'email': f'testuser{i:03d}@{MAIL_DOMAIN}',
-                'password': 'TestPassword123!',
-                'full_name': fake.name()
-            })
-        return users
-    
-    def _save_users(self, users):
-        """Save users to CSV file"""
-        os.makedirs(os.path.dirname(self.users_file), exist_ok=True)
-        with open(self.users_file, 'w', newline='') as f:
-            if users:
-                writer = csv.DictWriter(f, fieldnames=users[0].keys())
-                writer.writeheader()
-                writer.writerows(users)
-    
+    """The test users. load() must succeed before any Locust user starts."""
+
+    users = []
+
+    @classmethod
+    def load(cls, path=None):
+        cls.users = load_users(path)
+        return cls.users
+
     def get_random_user(self):
-        """Get a random test user"""
         return random.choice(self.users)
