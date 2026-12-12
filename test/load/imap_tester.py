@@ -1,261 +1,134 @@
-# imap_tester.py - IMAP load testing tasks
-import time
-import ssl
+# imap_tester.py - IMAP load test over TLS on port 993
 import imaplib
-import logging
-from locust import User, task, between
+import socket
+import ssl
 
-from config import EmailServerConfig
+from locust import User, between, tag, task
+
+import config
+from reporting import timed
 from user_manager import TestUserManager
 
-logger = logging.getLogger(__name__)
+
+class IMAPFailure(Exception):
+    """A failed IMAP request, with an error class like SMTP failures have.
+
+    rejected    the server answered NO, for example a failed LOGIN
+    protocol    the server answered BAD or something unexpected
+    timeout     the server didn't answer within LOAD_TEST_TIMEOUT
+    connection  the connection was refused, reset or closed
+    tls         the TLS handshake or certificate check failed
+    """
+
+    def __init__(self, error_class, detail):
+        self.error_class = error_class
+        super().__init__(f"{error_class}: {' '.join(str(detail).split())}")
+
+
+def failure_from_exception(exc):
+    if isinstance(exc, IMAPFailure):
+        return exc
+    if isinstance(exc, imaplib.IMAP4.abort):
+        return IMAPFailure("connection", exc)
+    if isinstance(exc, imaplib.IMAP4.error):
+        # imaplib raises "<CMD> command error: BAD ..." for a BAD reply and
+        # "command <CMD> illegal in state ..." for a client mistake. A refused
+        # LOGIN (NO) is raised with only the server's text.
+        arg = exc.args[0] if exc.args else ""
+        text = arg.decode("utf-8", "replace") if isinstance(arg, bytes) else str(exc)
+        if "command error" in text or "illegal in state" in text:
+            return IMAPFailure("protocol", text)
+        return IMAPFailure("rejected", f"LOGIN NO {text}")
+    if isinstance(exc, (socket.timeout, TimeoutError)):
+        return IMAPFailure("timeout", str(exc) or "no reply in time")
+    if isinstance(exc, ssl.SSLError):
+        return IMAPFailure("tls", exc)
+    if isinstance(exc, OSError):
+        return IMAPFailure("connection", exc)
+    return IMAPFailure("protocol", f"{type(exc).__name__}: {exc}")
+
+
+def ok(response, command):
+    """Raise IMAPFailure unless an imaplib (type, data) response is OK."""
+    typ, data = response
+    if typ != "OK":
+        detail = b" ".join(d for d in data if isinstance(d, bytes)).decode("utf-8", "replace")
+        raise IMAPFailure("rejected" if typ == "NO" else "protocol", f"{command} {typ} {detail}")
+    return data
 
 
 class IMAPLoadTester(User):
-    """IMAP Load Testing User with robust connection handling"""
+    """Reads mail over IMAP on port 993, one connection per task."""
+
     wait_time = between(2, 8)
     weight = 2
-    
+
     def on_start(self):
-        self.config = EmailServerConfig()
-        self.user_manager = TestUserManager()
-        self.user_account = self.user_manager.get_random_user()
-        self.working_config = None  # Cache working config
-        logger.info(f"Starting IMAP tests for user: {self.user_account['email']}")
-    
-    def _create_ssl_context(self):
-        """Create a more permissive SSL context"""
+        self.mail_host = config.mail_host(self.host)
+        self.tls = config.tls_context()
+        self.timeout = config.timeout()
+        self.user_account = TestUserManager().get_random_user()
+
+    def _open(self):
+        mail = imaplib.IMAP4_SSL(
+            self.mail_host, config.IMAP_PORT, ssl_context=self.tls, timeout=self.timeout
+        )
         try:
-            context = ssl.create_default_context()
-            # Allow older TLS versions for better compatibility
-            context.minimum_version = ssl.TLSVersion.TLSv1_2
-            # For testing environments with self-signed certificates
-            context.check_hostname = False
-            context.verify_mode = ssl.CERT_NONE
-            return context
-        except Exception as e:
-            logger.error(f"SSL context creation failed: {e}")
-            return None
-    
-    def _try_imap_connection(self, config):
-        """Try a specific IMAP configuration"""
+            ok(mail.login(self.user_account["username"], self.user_account["password"]), "LOGIN")
+        except BaseException:
+            mail.shutdown()
+            raise
+        return mail
+
+    def _session(self, name, work):
+        """Report the connection and LOGIN as "login", then work(mail) and LOGOUT as name."""
         mail = None
         try:
-            logger.info(f"Attempting IMAP connection: {config['name']} on port {config['port']} to {self.config.IMAP_SERVER}")
-            
-            if config.get("ssl", False):
-                # Direct SSL connection (port 993)
-                context = self._create_ssl_context()
-                if context is None:
-                    raise Exception("Failed to create SSL context")
-                
-                mail = imaplib.IMAP4_SSL(
-                    self.config.IMAP_SERVER, 
-                    config["port"],
-                    ssl_context=context
-                )
-                logger.debug(f"SSL connection established on port {config['port']}")
-            else:
-                # Plain connection (port 143), possibly with STARTTLS
-                mail = imaplib.IMAP4(self.config.IMAP_SERVER, config["port"])
-                logger.debug(f"Plain connection established on port {config['port']}")
-                
-                if config.get("starttls", False):
-                    context = self._create_ssl_context()
-                    if context is None:
-                        raise Exception("Failed to create SSL context for STARTTLS")
-                    mail.starttls(ssl_context=context)
-                    logger.debug("STARTTLS upgrade successful")
-            
-            # Test login
-            try:
-                mail.login(self.user_account['username'], self.user_account['password'])
-                logger.info(f"✅ IMAP login successful using {config['name']} on port {config['port']} for user {self.user_account['username']}")
-                return mail, config
-            except imaplib.IMAP4.error as login_error:
-                logger.error(f"❌ IMAP login failed on port {config['port']}: {login_error}")
-                raise
-            
-        except Exception as e:
-            logger.warning(f"❌ IMAP connection failed for {config['name']} (port {config['port']}): {type(e).__name__}: {e}")
-            if mail:
-                try: 
-                    mail.logout()
-                except: 
+            with timed(self.environment, "IMAP", "login", failure_from_exception):
+                mail = self._open()
+            with timed(self.environment, "IMAP", name, failure_from_exception) as result:
+                result["length"] = work(mail)
+                typ, _ = mail.logout()  # also closes the connection
+                mail = None
+                if typ not in ("BYE", "OK"):
+                    raise IMAPFailure("protocol", f"LOGOUT {typ}")
+        except IMAPFailure:
+            pass  # already reported
+        finally:
+            if mail is not None:
+                try:
+                    mail.shutdown()
+                except OSError:
                     pass
-            return None, None
-    
-    def _connect_imap(self):
-        """Connect to IMAP with fallback configurations"""
-        start_time = time.time()
-        
-        # If we have a working config, try it first
-        if self.working_config:
-            mail, config = self._try_imap_connection(self.working_config)
-            if mail:
-                self.environment.events.request.fire(
-                    request_type="IMAP",
-                    name="connect",
-                    response_time=(time.time() - start_time) * 1000,
-                    response_length=0,
-                    exception=None
-                )
-                return mail
-        
-        # Try all configurations until one works
-        for config in self.config.IMAP_CONFIGS:
-            mail, working_config = self._try_imap_connection(config)
-            if mail:
-                self.working_config = working_config  # Cache for future use
-                self.environment.events.request.fire(
-                    request_type="IMAP",
-                    name="connect",
-                    response_time=(time.time() - start_time) * 1000,
-                    response_length=0,
-                    exception=None
-                )
-                return mail
-        
-        # All configurations failed
-        error_msg = f"All IMAP connection methods failed for {self.config.IMAP_SERVER}"
-        logger.error(error_msg)
-        self.environment.events.request.fire(
-            request_type="IMAP",
-            name="connect",
-            response_time=(time.time() - start_time) * 1000,
-            response_length=0,
-            exception=Exception(error_msg)
-        )
-        return None
 
+    @tag("imap")
     @task(5)
     def check_inbox(self):
-        """Check inbox for new messages"""
-        mail = self._connect_imap()
-        if not mail: 
-            return
-            
-        start_time = time.time()
-        try:
-            mail.select('INBOX')
-            status, messages = mail.search(None, 'ALL')
-            message_count = len(messages[0].split()) if messages[0] else 0
-            mail.logout()
-            
-            self.environment.events.request.fire(
-                request_type="IMAP",
-                name="check_inbox",
-                response_time=(time.time() - start_time) * 1000,
-                response_length=message_count,
-                exception=None
-            )
-            logger.info(f"Inbox check successful: {message_count} messages")
-            
-        except Exception as e:
-            self.environment.events.request.fire(
-                request_type="IMAP",
-                name="check_inbox",
-                response_time=(time.time() - start_time) * 1000,
-                response_length=0,
-                exception=e
-            )
-            if mail:
-                try: 
-                    mail.logout()
-                except: 
-                    pass
-            logger.error(f"Inbox check failed: {e}")
+        def work(mail):
+            ok(mail.select("INBOX", readonly=True), "SELECT")
+            ids = ok(mail.search(None, "ALL"), "SEARCH")[0].split()
+            return len(ids)
 
+        self._session("check_inbox", work)
+
+    @tag("imap")
     @task(3)
     def list_folders(self):
-        """List available folders"""
-        mail = self._connect_imap()
-        if not mail: 
-            return
-            
-        start_time = time.time()
-        try:
-            status, folders = mail.list()
-            folder_count = len(folders) if folders else 0
-            mail.logout()
-            
-            self.environment.events.request.fire(
-                request_type="IMAP",
-                name="list_folders",
-                response_time=(time.time() - start_time) * 1000,
-                response_length=folder_count,
-                exception=None
-            )
-            logger.info(f"Folder listing successful: {folder_count} folders")
-            
-        except Exception as e:
-            self.environment.events.request.fire(
-                request_type="IMAP",
-                name="list_folders",
-                response_time=(time.time() - start_time) * 1000,
-                response_length=0,
-                exception=e
-            )
-            if mail:
-                try: 
-                    mail.logout()
-                except: 
-                    pass
-            logger.error(f"Folder listing failed: {e}")
+        self._session("list_folders", lambda mail: len(ok(mail.list(), "LIST")))
 
+    @tag("imap")
     @task(2)
     def fetch_recent_messages(self):
-        """Fetch recent messages"""
-        mail = self._connect_imap()
-        if not mail: 
-            return
-            
-        start_time = time.time()
-        try:
-            mail.select('INBOX')
-            # Get recent messages (last 5)
-            status, messages = mail.search(None, 'ALL')
-            if messages[0]:
-                message_ids = messages[0].split()
-                recent_ids = message_ids[-5:] if len(message_ids) >= 5 else message_ids
-                
-                fetched_count = 0
-                for msg_id in recent_ids:
-                    status, msg_data = mail.fetch(msg_id, '(RFC822)')
-                    if status == 'OK':
-                        fetched_count += 1
-                
-                mail.logout()
-                
-                self.environment.events.request.fire(
-                    request_type="IMAP",
-                    name="fetch_messages",
-                    response_time=(time.time() - start_time) * 1000,
-                    response_length=fetched_count,
-                    exception=None
-                )
-                logger.info(f"Message fetch successful: {fetched_count} messages")
-            else:
-                mail.logout()
-                self.environment.events.request.fire(
-                    request_type="IMAP",
-                    name="fetch_messages",
-                    response_time=(time.time() - start_time) * 1000,
-                    response_length=0,
-                    exception=None
-                )
-                
-        except Exception as e:
-            self.environment.events.request.fire(
-                request_type="IMAP",
-                name="fetch_messages",
-                response_time=(time.time() - start_time) * 1000,
-                response_length=0,
-                exception=e
-            )
-            if mail:
-                try: 
-                    mail.logout()
-                except: 
-                    pass
-            logger.error(f"Message fetch failed: {e}")
+        """Fetch the newest 5 messages in the inbox."""
+
+        def work(mail):
+            ok(mail.select("INBOX", readonly=True), "SELECT")
+            ids = ok(mail.search(None, "ALL"), "SEARCH")[0].split()
+            size = 0
+            for msg_id in ids[-5:]:
+                for part in ok(mail.fetch(msg_id, "(RFC822)"), "FETCH"):
+                    if isinstance(part, tuple):
+                        size += len(part[1])
+            return size
+
+        self._session("fetch_messages", work)

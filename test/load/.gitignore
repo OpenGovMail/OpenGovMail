@@ -1,5 +1,2 @@
-test_data
-
-reports
-.venv
-__pycache__
+.venv/
+__pycache__/

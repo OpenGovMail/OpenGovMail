@@ -1,374 +1,139 @@
-# smtp_tester.py - SMTP load testing tasks
+# smtp_tester.py - SMTP submission load test
 #
-# This module implements SMTP load testing for the email server.
-# 
-# Rate Limit Handling:
-# The server implements connection rate limiting via smtpd_client_connection_rate_limit.
-# When this limit is hit, the server returns a 421 error ("too many connections").
-# This is expected behavior during load testing and is treated as a successful test
-# scenario rather than a failure. Rate-limited requests are logged and counted
-# separately (with "_rate_limited" suffix) but do not cause the test to fail.
-#
-import time
-import random
-import smtplib
-import logging
+# Every reply is checked. A reply other than the expected one, including a rate
+# limit (421, 450, 451, 452) or greylisting, is a failure with an error class
+# from smtp_replies.py. A load test that counted refusals as successes would
+# report capacity the server doesn't have.
 import os
-from locust import User, task, between
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
-from email.mime.base import MIMEBase
+import smtplib
+import random
 from email import encoders
+from email.policy import compat32
+from email.mime.base import MIMEBase
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 
-from config import EmailServerConfig
+from locust import User, between, tag, task
+
+import config
 from data_generator import TestDataGenerator
+from reporting import timed
+from smtp_replies import SMTPFailure, check_refused, expect, failure_from_exception
 from user_manager import TestUserManager
 
-logger = logging.getLogger(__name__)
+# The name the test gives in EHLO. A fixed name avoids a reverse DNS lookup of
+# the load generator on every connection, which would add to the measured time.
+EHLO_NAME = "loadgen.test"
+
+# SMTP needs CRLF line endings, and sendmail() sends bytes as they are.
+CRLF = compat32.clone(linesep="\r\n")
 
 
 class SMTPLoadTester(User):
-    """SMTP Load Testing User"""
+    """Sends mail on port 587 with STARTTLS and AUTH, one connection per task."""
+
     wait_time = between(1, 5)
     weight = 3
-    
+
     def on_start(self):
-        """Initialize user session"""
-        self.config = EmailServerConfig()
+        self.mail_host = config.mail_host(self.host)
+        self.tls = config.tls_context()
+        self.timeout = config.timeout()
         self.data_generator = TestDataGenerator()
         self.user_manager = TestUserManager()
         self.user_account = self.user_manager.get_random_user()
-        logger.info(f"Starting SMTP tests for user: {self.user_account['email']}")
-    
-    def _is_rate_limit_error(self, exception):
-        """Check if exception is a rate limit error (421 - too many connections)"""
-        if isinstance(exception, smtplib.SMTPConnectError):
-            # SMTPConnectError args: (code, message)
-            if len(exception.args) >= 1:
-                code = exception.args[0]
-                return code == 421
-        # Also check for errors during connection that contain '421'
-        error_str = str(exception).lower()
-        return '421' in error_str or 'too many connections' in error_str
-    
-    def _connect_smtp(self):
-        """Establish SMTP connection"""
-        start_time = time.time()
-        server = None
-        
+
+    def _open(self):
+        """Connect, STARTTLS and AUTH. Raises on any unexpected reply."""
+        server = smtplib.SMTP(
+            self.mail_host, config.SMTP_PORT, local_hostname=EHLO_NAME, timeout=self.timeout
+        )  # raises SMTPConnectError unless the greeting is 220
         try:
-            if self.config.USE_TLS:
-                server = smtplib.SMTP(self.config.SMTP_SERVER, self.config.SMTP_PORT)
-                server.starttls()
-            else:
-                server = smtplib.SMTP(self.config.SMTP_SERVER, self.config.SMTP_PORT)
-            
-            server.login(self.user_account['username'], self.user_account['password'])
-            
-            response_time = (time.time() - start_time) * 1000
-            self.environment.events.request.fire(
-                request_type="SMTP",
-                name="connect",
-                response_time=response_time,
-                response_length=0,
-                exception=None
-            )
-            return server
-            
-        except Exception as e:
-            response_time = (time.time() - start_time) * 1000
-            
-            # Check if this is a rate limit error (expected during load testing)
-            if self._is_rate_limit_error(e):
-                logger.info(f"SMTP rate limit hit (expected): {e}")
-                # Report as success with a special marker
-                self.environment.events.request.fire(
-                    request_type="SMTP",
-                    name="connect_rate_limited",
-                    response_time=response_time,
-                    response_length=0,
-                    exception=None  # Don't treat as failure
-                )
-            else:
-                # Real error - report as failure
-                self.environment.events.request.fire(
-                    request_type="SMTP",
-                    name="connect",
-                    response_time=response_time,
-                    response_length=0,
-                    exception=e
-                )
-            
-            if server:
-                try:
-                    server.quit()
-                except:
-                    pass
-            return None
-    
+            expect(server.ehlo(), 250)
+            server.starttls(context=self.tls)  # raises unless 220; verifies the certificate
+            expect(server.ehlo(), 250)
+            server.login(self.user_account["username"], self.user_account["password"])
+        except BaseException:
+            server.close()
+            raise
+        return server
+
+    def _session(self, name, build_messages):
+        """Report the sign-in as "login", then sending and QUIT as name.
+
+        Messages are built before the clock starts, so only server time is measured.
+        """
+        messages = [
+            (msg["From"], msg["To"], msg.as_bytes(policy=CRLF)) for msg in build_messages()
+        ]
+        server = None
+        try:
+            with timed(self.environment, "SMTP", "login", failure_from_exception):
+                server = self._open()
+            with timed(self.environment, "SMTP", name, failure_from_exception) as result:
+                for sender, recipient, data in messages:
+                    check_refused(server.sendmail(sender, [recipient], data))
+                    result["length"] += len(data)
+                expect(server.quit(), 221)
+                server = None
+        except SMTPFailure:
+            pass  # already reported
+        finally:
+            if server is not None:
+                server.close()
+
+    def _message(self, content, subtype):
+        msg = MIMEText(content["body"], subtype)
+        msg["Subject"] = content["subject"]
+        msg["From"] = self.user_account["email"]
+        msg["To"] = self.user_manager.get_random_user()["email"]
+        return msg
+
+    @tag("smtp")
     @task(5)
     def send_plain_text_email(self):
-        """Send plain text email"""
-        server = self._connect_smtp()
-        if not server:
-            return
-        
-        start_time = time.time()
-        
-        try:
-            content = self.data_generator.generate_email_content("plain_text")
-            recipient = self.user_manager.get_random_user()['email']
-            
-            msg = MIMEText(content['body'], 'plain')
-            msg['Subject'] = content['subject']
-            msg['From'] = self.user_account['email']
-            msg['To'] = recipient
-            
-            server.send_message(msg)
-            server.quit()
-            
-            response_time = (time.time() - start_time) * 1000
-            self.environment.events.request.fire(
-                request_type="SMTP",
-                name="send_text",
-                response_time=response_time,
-                response_length=len(content['body']),
-                exception=None
-            )
-            
-        except Exception as e:
-            response_time = (time.time() - start_time) * 1000
-            
-            # Check if this is a rate limit error
-            if self._is_rate_limit_error(e):
-                logger.info(f"SMTP rate limit hit during send (expected): {e}")
-                self.environment.events.request.fire(
-                    request_type="SMTP",
-                    name="send_text_rate_limited",
-                    response_time=response_time,
-                    response_length=0,
-                    exception=None  # Don't treat as failure
-                )
-            else:
-                self.environment.events.request.fire(
-                    request_type="SMTP",
-                    name="send_text",
-                    response_time=response_time,
-                    response_length=0,
-                    exception=e
-                )
-            
-            if server:
-                try:
-                    server.quit()
-                except:
-                    pass
-    
+        content = self.data_generator.generate_email_content("plain_text")
+        self._session("send_text", lambda: [self._message(content, "plain")])
+
+    @tag("smtp")
     @task(3)
     def send_html_email(self):
-        """Send HTML email"""
-        server = self._connect_smtp()
-        if not server:
-            return
-        
-        start_time = time.time()
-        
-        try:
-            content = self.data_generator.generate_email_content("marketing")
-            recipient = self.user_manager.get_random_user()['email']
-            
-            msg = MIMEMultipart('alternative')
-            msg['Subject'] = content['subject']
-            msg['From'] = self.user_account['email']
-            msg['To'] = recipient
-            
-            html_part = MIMEText(content['body'], 'html')
-            msg.attach(html_part)
-            
-            server.send_message(msg)
-            server.quit()
-            
-            response_time = (time.time() - start_time) * 1000
-            self.environment.events.request.fire(
-                request_type="SMTP",
-                name="send_html",
-                response_time=response_time,
-                response_length=len(content['body']),
-                exception=None
-            )
-            
-        except Exception as e:
-            response_time = (time.time() - start_time) * 1000
-            
-            # Check if this is a rate limit error
-            if self._is_rate_limit_error(e):
-                logger.info(f"SMTP rate limit hit during send (expected): {e}")
-                self.environment.events.request.fire(
-                    request_type="SMTP",
-                    name="send_html_rate_limited",
-                    response_time=response_time,
-                    response_length=0,
-                    exception=None  # Don't treat as failure
-                )
-            else:
-                self.environment.events.request.fire(
-                    request_type="SMTP",
-                    name="send_html",
-                    response_time=response_time,
-                    response_length=0,
-                    exception=e
-                )
-            
-            if server:
-                try:
-                    server.quit()
-                except:
-                    pass
-    
+        content = self.data_generator.generate_email_content("marketing")
+        self._session("send_html", lambda: [self._message(content, "html")])
+
+    @tag("smtp")
     @task(1)
     def send_email_with_attachment(self):
-        """Send email with attachment (max 10MB)"""
-        server = self._connect_smtp()
-        if not server:
-            return
-        
-        start_time = time.time()
-        
-        try:
+        def build():
             content = self.data_generator.generate_email_content("transactional")
-            recipient = self.user_manager.get_random_user()['email']
             attachment = self.data_generator.get_random_attachment()
-            
             msg = MIMEMultipart()
-            msg['Subject'] = content['subject']
-            msg['From'] = self.user_account['email']
-            msg['To'] = recipient
-            
-            # Add body
-            msg.attach(MIMEText(content['body'], 'html'))
-            
-            # Add attachment with size check (enforced by config)
-            if os.path.exists(attachment['path']):
-                file_size = os.path.getsize(attachment['path'])
-                
-                # Skip attachment if it exceeds configured limit
-                # Note: Base64 encoding adds ~33% overhead to the size
-                if file_size > self.config.MAX_ATTACHMENT_SIZE_BYTES:
-                    logger.warning(
-                        f"Skipping attachment {attachment['path']}: "
-                        f"size {file_size//(1024*1024)}MB exceeds {self.config.MAX_ATTACHMENT_SIZE_MB}MB limit"
-                    )
-                else:
-                    with open(attachment['path'], "rb") as attachment_file:
-                        part = MIMEBase('application', 'octet-stream')
-                        part.set_payload(attachment_file.read())
-                    
-                    encoders.encode_base64(part)
-                    part.add_header(
-                        'Content-Disposition',
-                        f'attachment; filename= {os.path.basename(attachment["path"])}'
-                    )
-                    msg.attach(part)
-            
-            server.send_message(msg)
-            server.quit()
-            
-            response_time = (time.time() - start_time) * 1000
-            self.environment.events.request.fire(
-                request_type="SMTP",
-                name="send_attachment",
-                response_time=response_time,
-                response_length=len(content['body']),
-                exception=None
+            msg["Subject"] = content["subject"]
+            msg["From"] = self.user_account["email"]
+            msg["To"] = self.user_manager.get_random_user()["email"]
+            msg.attach(MIMEText(content["body"], "html"))
+            with open(attachment["path"], "rb") as f:
+                part = MIMEBase("application", "octet-stream")
+                part.set_payload(f.read())
+            encoders.encode_base64(part)
+            part.add_header(
+                "Content-Disposition", "attachment", filename=os.path.basename(attachment["path"])
             )
-            
-        except Exception as e:
-            response_time = (time.time() - start_time) * 1000
-            
-            # Check if this is a rate limit error
-            if self._is_rate_limit_error(e):
-                logger.info(f"SMTP rate limit hit during send (expected): {e}")
-                self.environment.events.request.fire(
-                    request_type="SMTP",
-                    name="send_attachment_rate_limited",
-                    response_time=response_time,
-                    response_length=0,
-                    exception=None  # Don't treat as failure
-                )
-            else:
-                self.environment.events.request.fire(
-                    request_type="SMTP",
-                    name="send_attachment",
-                    response_time=response_time,
-                    response_length=0,
-                    exception=e
-                )
-            
-            if server:
-                try:
-                    server.quit()
-                except:
-                    pass
-    
+            msg.attach(part)
+            return [msg]
+
+        self._session("send_attachment", build)
+
+    @tag("smtp")
     @task(2)
     def send_bulk_emails(self):
-        """Send multiple emails in one session"""
-        server = self._connect_smtp()
-        if not server:
-            return
-        
-        start_time = time.time()
-        
-        try:
-            # Send 5-10 emails in one session
-            num_emails = random.randint(5, 10)
-            
-            for i in range(num_emails):
+        """Send 5 to 10 messages in one session."""
+
+        def build():
+            for i in range(random.randint(5, 10)):
                 content = self.data_generator.generate_email_content()
-                recipient = self.user_manager.get_random_user()['email']
-                
-                msg = MIMEText(content['body'], 'plain' if content['type'] == 'plain_text' else 'html')
-                msg['Subject'] = f"Bulk Test {i+1}: {content['subject']}"
-                msg['From'] = self.user_account['email']
-                msg['To'] = recipient
-                
-                server.send_message(msg)
-            
-            server.quit()
-            
-            response_time = (time.time() - start_time) * 1000
-            self.environment.events.request.fire(
-                request_type="SMTP",
-                name="send_bulk",
-                response_time=response_time,
-                response_length=num_emails,
-                exception=None
-            )
-            
-        except Exception as e:
-            response_time = (time.time() - start_time) * 1000
-            
-            # Check if this is a rate limit error
-            if self._is_rate_limit_error(e):
-                logger.info(f"SMTP rate limit hit during bulk send (expected): {e}")
-                self.environment.events.request.fire(
-                    request_type="SMTP",
-                    name="send_bulk_rate_limited",
-                    response_time=response_time,
-                    response_length=0,
-                    exception=None  # Don't treat as failure
-                )
-            else:
-                self.environment.events.request.fire(
-                    request_type="SMTP",
-                    name="send_bulk",
-                    response_time=response_time,
-                    response_length=0,
-                    exception=e
-                )
-            
-            if server:
-                try:
-                    server.quit()
-                except:
-                    pass
+                msg = self._message(content, "plain" if content["type"] == "plain_text" else "html")
+                msg.replace_header("Subject", f"Bulk test {i + 1}: {content['subject']}")
+                yield msg
+
+        self._session("send_bulk", build)

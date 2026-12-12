@@ -1,34 +1,9 @@
-# Load Testing OpenGovMail Mail Service
+# Tests
 
-This directory contains files and scripts for load testing the OpenGovMail Mail Service. It includes test data, configuration files, and scripts to simulate user interactions with the service.
+This folder holds the tests that run against an installed OpenGovMail, outside the Helm chart's own `helm test` hooks.
 
-## Contents
-
-1. ./test_data - Directory containing sample data files used for testing and user simulation and attachment files.
-2. ./locustfile.py - Locust configuration file defining user behavior and load test scenarios.
-3. ./test_results - Directory where load test results and logs will be stored.
-4. ./README.md - This file, providing an overview and instructions for running the load tests.
-5. .env - Environment configuration file for setting up necessary environment variables.
-
-## Usage
-
-1. Ensure you have [Locust](https://locust.io/) installed. You can install it via pip:
-
-    ```bash
-    pip install locust
-    ```
-
-2. Navigate to the `test` directory:
-
-    ```bash
-    cd test
-    ```
-
-3. Run the Locust load test:
-
-    ```bash
-    python3 -m locust -f locustfile.py --host=http://localhost
-    ```
-
-4. Open your web browser and go to `http://localhost:8089` to access the Locust web interface.
-5. Configure the number of users and spawn rate, then start the test.
+| Folder | What it holds |
+|---|---|
+| [`install/`](install/) | Files for the kind job in [`.github/workflows/chart-install.yml`](../.github/workflows/chart-install.yml): the test issuer, values and the backup and restore test |
+| [`load/`](load/) | The Locust load test for SMTP submission and IMAP. [Run the load test](load/README.md) describes how to use it |
+| [`security/tls/`](security/tls/) | A script that checks the server's TLS settings with testssl.sh |

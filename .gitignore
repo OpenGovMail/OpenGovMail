@@ -2,9 +2,9 @@
 *.env
 *.pem
 
-# Ignore test results files and test data files
-test/test_results/
-test/test_data/
+# Load test data and results: users.csv holds passwords
+test/load/test_data/
+test/load/results/
 
 # Helm dependency-build artifacts (regenerate via `helm dependency update`)
 charts/opengovmail/Chart.lock
