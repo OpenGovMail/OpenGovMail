@@ -1,34 +1,66 @@
-# locustfile.py - Main Locust Load Testing File
+# locustfile.py - Entry point for the OpenGovMail load test
 """
-Modular Locust load testing suite for email server testing.
+Locust finds the user classes imported here:
 
-This is the main entry point that imports and registers all test classes.
-The actual implementations are in separate modules for better organization:
-- config.py: Server configuration
-- data_generator.py: Email content and attachment generation
-- user_manager.py: Test user account management
-- smtp_tester.py: SMTP protocol testing
-- imap_tester.py: IMAP protocol testing
+- SMTPLoadTester (tag smtp): sends mail on port 587 with STARTTLS and AUTH
+- IMAPLoadTester (tag imap): reads mail on port 993 over TLS
+
+Run it from this folder with `locust -f locustfile.py --host <mail server>`.
+README.md describes the settings.
 """
-
-import os
-import sys
 import logging
+import sys
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
+from locust import events
+from locust.runners import MasterRunner
+
+import config
+from imap_tester import IMAPLoadTester
+from smtp_tester import SMTPLoadTester
+from user_manager import TestUserManager
+
+__all__ = ["SMTPLoadTester", "IMAPLoadTester"]
+
 logger = logging.getLogger(__name__)
 
-# Import all test classes - these will be automatically discovered by Locust
-from smtp_tester import SMTPLoadTester
-from imap_tester import IMAPLoadTester
 
-# Expose classes for Locust to discover
-__all__ = ['SMTPLoadTester', 'IMAPLoadTester']
+def drop_users_without_tasks(environment):
+    """
+    With --tags smtp, Locust would still start IMAP users with no tasks left, and
+    they would fail. Keep only the user classes that still have a task to run.
+    """
+    options = environment.parsed_options
+    tags = set(options.tags) if options and options.tags else None
+    exclude = set(options.exclude_tags) if options and options.exclude_tags else None
+    if tags is None and exclude is None:
+        return
+
+    def runs(t):
+        task_tags = getattr(t, "locust_tag_set", set())
+        return (tags is None or task_tags & tags) and not (exclude and task_tags & exclude)
+
+    kept = [uc for uc in environment.user_classes if any(runs(t) for t in uc.tasks)]
+    if not kept:
+        raise config.ConfigError("No task matches --tags and --exclude-tags. The tags are smtp and imap.")
+    environment.user_classes = kept
 
 
-if __name__ == "__main__":
-    # This allows running the test directly with python
-    logger.info("Starting Locust load tests...")
-    logger.info("Available test classes: SMTPLoadTester, IMAPLoadTester")
-    os.system(f"locust -f {sys.argv[0]} --host=http://localhost")
+@events.init.add_listener
+def check_settings(environment, **_kwargs):
+    """Stop at start, before any load is sent, if the test can't produce valid results."""
+    try:
+        config.check()
+        drop_users_without_tasks(environment)
+        # The web UI asks for the host when the test starts, so only check it here
+        # when it's already set.
+        if environment.host:
+            config.mail_host(environment.host)
+        elif environment.parsed_options and environment.parsed_options.headless:
+            config.mail_host(None)
+        # In a distributed run only the workers send mail, so only they need users.
+        if not isinstance(environment.runner, MasterRunner):
+            users = TestUserManager.load()
+            logger.info("Loaded %d test users from %s", len(users), config.USERS_FILE)
+    except config.ConfigError as e:
+        logger.error("Can't start the load test: %s", e)
+        sys.exit(1)
