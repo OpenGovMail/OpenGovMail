@@ -19,8 +19,8 @@
   --al: #b8e3e8;  --al-rgb: 184, 227, 232;
   --deep: #0b1f2e; --deep2: #123247; --navy: #0b1f2e;
   --hero-bg: #ededed;
-  --dark-bg: #09091a; --dark-bg-rgb: 9, 9, 26;
-  --dark-surface: #111027; --dark-code: #0e0d22; --footer-dark: #060512;
+  --dark-bg: #0a0a0b; --dark-bg-rgb: 10, 10, 11;
+  --dark-surface: #141416; --dark-code: #111113; --footer-dark: #060607;
 }
 
 html[data-theme='light'] {
@@ -43,8 +43,8 @@ html[data-theme='dark'] {
   --ps: #a5b4fc;  --ps-rgb: 165, 180, 252;
   --a: #0891b2;   --a-rgb: 8, 145, 178;
   --al: #22d3ee;  --al-rgb: 34, 211, 238;
-  --deep: #1e1b4b; --deep2: #312e81; --navy: #0f0d2e;
-  --hero-bg: #0a0920;
+  --deep: #18181b; --deep2: #27272a; --navy: #111113;
+  --hero-bg: #0a0a0b;
 }
 
 /* ---------- Tokens derived from the colors ---------- */
@@ -93,7 +93,7 @@ html[data-theme='dark'] {
 }
 
 html[data-theme='dark'] {
-  --ogm-border: rgba(var(--ps-rgb), 0.12);
+  --ogm-border: rgba(255, 255, 255, 0.09);
   --ogm-shadow-lg: 0 12px 40px -12px rgba(0, 0, 0, 0.6);
 
   --ifm-color-primary: var(--ps);
@@ -106,10 +106,10 @@ html[data-theme='dark'] {
 
   --ifm-background-color: var(--dark-bg);
   --ifm-background-surface-color: var(--dark-surface);
-  --ifm-font-color-base: #d3dbe8;
-  --ifm-heading-color: #f3f5f9;
+  --ifm-font-color-base: #d4d4d8;
+  --ifm-heading-color: #fafafa;
   --ifm-navbar-background-color: rgba(var(--dark-bg-rgb), 0.75);
-  --ifm-menu-color: #aab6c9;
+  --ifm-menu-color: #a1a1aa;
   --ifm-menu-color-background-active: rgba(var(--ps-rgb), 0.1);
   --ifm-menu-color-background-hover: rgba(var(--ps-rgb), 0.06);
   --ifm-footer-background-color: var(--footer-dark);
@@ -407,6 +407,13 @@ html[data-theme='dark'] .table-of-contents__link--active { color: var(--ogm-teal
     radial-gradient(40% 35% at 50% 72%, rgba(var(--ps-rgb), 0.28), transparent 70%);
 }
 
+html[data-theme='dark'] .ogm-hero {
+  background:
+    radial-gradient(40% 55% at 12% 15%, rgba(var(--p-rgb), 0.12), transparent 70%),
+    radial-gradient(38% 50% at 88% 30%, rgba(var(--a-rgb), 0.08), transparent 70%);
+}
+html[data-theme='dark'] .ogm-hero::before { background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1.5px); }
+
 /* A dot pattern that fades out toward the edges. */
 .ogm-hero::before {
   content: '';
@@ -685,9 +692,9 @@ body {
 }
 html[data-theme='dark'] body {
   background:
-    radial-gradient(42% 38% at 8% 0%, rgba(var(--p-rgb), 0.28), transparent 70%),
-    radial-gradient(38% 36% at 100% 12%, rgba(var(--a-rgb), 0.2), transparent 70%),
-    radial-gradient(45% 40% at 55% 105%, rgba(var(--p-rgb), 0.22), transparent 70%),
+    radial-gradient(42% 38% at 8% 0%, rgba(var(--p-rgb), 0.1), transparent 70%),
+    radial-gradient(38% 36% at 100% 12%, rgba(var(--a-rgb), 0.07), transparent 70%),
+    radial-gradient(45% 40% at 55% 105%, rgba(var(--p-rgb), 0.08), transparent 70%),
     var(--page-bg);
   background-attachment: fixed;
 }
