@@ -22,17 +22,17 @@ from user_manager import TestUserManager
 EHLO_NAME = "loadgen.test"
 
 
-class SMTPSender(User):
+class _Submitter(User):
     """
-    Sends one message every LOAD_TEST_SEND_INTERVAL seconds, on a fixed schedule.
+    A mail app that sends each message on its own connection to port 587.
 
-    Each message is one connection on port 587 to one recipient, as a mail app
-    sends it. Locust gets one request per step, connect, starttls, auth and data,
-    and send for the whole session including QUIT. A failure is reported on the
-    step that failed and on send.
+    Locust gets one request per step, connect, starttls, auth and data, and send
+    for the whole session including QUIT, all of type request_type. A failure is
+    reported on the step that failed and on send.
     """
 
-    weight = 3
+    abstract = True
+    request_type = "SMTP"
     wait_time = constant(0)
 
     def on_start(self):
@@ -44,7 +44,7 @@ class SMTPSender(User):
         self.account = self.users.get_random_user()
         self.rng = random.Random()
 
-    def _message(self, recipient):
+    def _message(self, recipient, headers=None):
         return messages.build(
             self.rng,
             sender=self.account["email"],
@@ -52,41 +52,57 @@ class SMTPSender(User):
             mix=messages.LOAD_MIX,
             date=formatdate(localtime=False),
             message_id=make_msgid(domain=EHLO_NAME),
+            headers=headers,
         )
 
-    def send_one(self, data, recipient, late):
-        """One send session. Steps are reported as they finish."""
-        env = self.environment
-        ctx = {"user": "SMTPSender", "late_ms": late * 1000}
+    def send_one(self, data, recipient, late, ctx=None, on_accepted=None):
+        """
+        One send session. Steps are reported as they finish. on_accepted(started)
+        is called once the server has accepted the message, with the session's
+        start in Unix seconds.
+        """
+        env, kind = self.environment, self.request_type
+        ctx = {"user": type(self).__name__, "late_ms": late * 1000, **(ctx or {})}
         started, start = time.time(), time.perf_counter()
         server = None
         try:
-            with timed(env, "SMTP", "connect", failure_from_exception, ctx):
+            with timed(env, kind, "connect", failure_from_exception, ctx):
                 # Connecting in the constructor also gives STARTTLS the hostname to
                 # verify. It raises SMTPConnectError unless the greeting is 220.
                 server = smtplib.SMTP(self.mail_host, config.SMTP_PORT,
                                       local_hostname=EHLO_NAME, timeout=self.timeout)
-            with timed(env, "SMTP", "starttls", failure_from_exception, ctx):
+            with timed(env, kind, "starttls", failure_from_exception, ctx):
                 expect(server.ehlo(), 250)
                 server.starttls(context=self.tls)  # raises unless 220; verifies the certificate
                 expect(server.ehlo(), 250)
-            with timed(env, "SMTP", "auth", failure_from_exception, ctx):
+            with timed(env, kind, "auth", failure_from_exception, ctx):
                 server.login(self.account["username"], self.account["password"])
-            with timed(env, "SMTP", "data", failure_from_exception, ctx) as result:
+            with timed(env, kind, "data", failure_from_exception, ctx) as result:
                 check_refused(server.sendmail(self.account["email"], [recipient], data))
                 result["length"] = len(data)
+            if on_accepted:
+                on_accepted(started)
             try:
                 expect(server.quit(), 221)
             except Exception as e:  # noqa: BLE001 - classified below
                 raise failure_from_exception(e) from e
         except SMTPFailure as failure:
-            report(env, "SMTP", "send", started, time.perf_counter() - start, failure=failure, context=ctx)
+            report(env, kind, "send", started, time.perf_counter() - start, failure=failure, context=ctx)
             return False
         finally:
             if server is not None:
                 server.close()
-        report(env, "SMTP", "send", started, time.perf_counter() - start, length=len(data), context=ctx)
+        report(env, kind, "send", started, time.perf_counter() - start, length=len(data), context=ctx)
         return True
+
+
+class SMTPSender(_Submitter):
+    """
+    Sends one message every LOAD_TEST_SEND_INTERVAL seconds, on a fixed schedule,
+    to one random test user.
+    """
+
+    weight = 3
 
     @tag("smtp")
     @task

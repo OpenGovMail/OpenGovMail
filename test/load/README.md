@@ -2,7 +2,7 @@
 
 This load test sends mail and reads mailboxes on an OpenGovMail server with [Locust](https://locust.io/), so you can see how the server behaves under load. It signs in as users that already exist on the server and checks every reply. A request counts as successful only when the server gives the reply a working mail app expects.
 
-The test has five kinds of Locust user. The first three behave like mail apps, and the last two like other mail servers sending to yours:
+The test has six kinds of Locust user. Most behave like mail apps; `InboundSender` behaves like another mail server sending to yours:
 
 | User | Tag | What it does | Requests it reports |
 |---|---|---|---|
@@ -11,6 +11,7 @@ The test has five kinds of Locust user. The first three behave like mail apps, a
 | `IMAPSignIn` | `signin` | Signs in and out every `LOAD_TEST_SIGNIN_INTERVAL` seconds. Each sign-in checks the password with ThunderID, so this measures ThunderID on its own | `connect`, `login`, `logout` |
 | `InboundSender` | `inbound` | Sends one message every `LOAD_TEST_INBOUND_INTERVAL` seconds to port 25, as another mail server would: from `inbound@loadgen.test`, without signing in, with STARTTLS when the server offers it. Each message goes to a mailbox a `DeliveryWatcher` is watching | `connect`, `starttls`, `data`, and `session` for the whole session, all of type `INBOUND` |
 | `DeliveryWatcher` | `inbound` | Stays signed in to one mailbox on port 993 and records when each message from an `InboundSender` arrives in it | `connect`, `login`, `select`, `watch`, and `delivery` of type `INBOUND` for each message |
+| `OutboundSender` | `outbound` | Sends one message every `LOAD_TEST_OUTBOUND_INTERVAL` seconds on port 587, signed in as a test user, to an address at `remote.test`. Postfix queues it, OpenDKIM signs it, and Postfix delivers it to the outbound sink on the load generator | `connect`, `starttls`, `auth`, `data`, `send`, and `delivery` for each message, all of type `OUTBOUND` |
 
 After each think time, an `IMAPReader` does one of these actions. The shares are in `READ_ACTIONS` in `imap_tester.py`:
 
@@ -35,7 +36,7 @@ A failed step is reported on that step and on `send` or `session`, so Locust's `
 You need:
 
 - Python 3.12 or later on the machine that sends the load.
-- Network access from that machine to ports 25, 587 and 993 on the server, and to ThunderID on port 8090.
+- Network access from that machine to ports 25, 587 and 993 on the server, and to ThunderID on port 8090. For `OutboundSender`, the server's pods also need to reach port 25 on that machine.
 - The `RAVEN_SYSTEM` client secret, the value of `global.ravenIdp.clientSecret`, to create the test users. The test itself doesn't create users, and it stops at start if it has none.
 - If the server's certificate is signed by a private or self-signed CA, a PEM file with that CA certificate.
 
@@ -81,7 +82,9 @@ The chart's default Postfix settings allow 10 connections a minute from one clie
 
    One address sending this much mail on port 25 needs to be exempt from Postfix's client limits, or the run stops with `rate_limited` failures.
 
-4. Record how much data the test uses. From the repository root, on a machine where `kubectl` reaches the cluster, run:
+4. For `OutboundSender`, set up the outbound sink as [Outbound delivery and DKIM](#outbound-delivery-and-dkim) describes. Skip this step if you leave `OutboundSender` out.
+
+5. Record how much data the test uses. From the repository root, on a machine where `kubectl` reaches the cluster, run:
 
    ```bash
    test/load/storage_usage.sh <namespace>
@@ -104,7 +107,9 @@ The mail server comes from Locust's `--host` option. Everything else comes from 
 | `LOAD_TEST_SESSION_MINUTES` | `15` | Average minutes an `IMAPReader` stays signed in before it signs out and back in |
 | `LOAD_TEST_SIGNIN_INTERVAL` | `10` | Seconds between sign-ins from one `IMAPSignIn` |
 | `LOAD_TEST_INBOUND_INTERVAL` | `60` | Seconds between messages from one `InboundSender` |
-| `LOAD_TEST_LOSS_SECONDS` | `60` | Seconds after the server accepts a message on port 25 by which it must be in the inbox, or it counts as lost |
+| `LOAD_TEST_OUTBOUND_INTERVAL` | `60` | Seconds between messages from one `OutboundSender` |
+| `LOAD_TEST_LOSS_SECONDS` | `60` | Seconds after the server accepts a message by which it must be delivered, in the inbox or at the outbound sink, or it counts as lost |
+| `LOAD_TEST_SINK_LOG` | `results/sink/arrivals.csv` in this folder | The file `outbound_sink.py` writes arrivals to and `OutboundSender` reads them from |
 | `LOAD_TEST_RAW_DIR` | `results/raw` in this folder | Where the raw request log goes |
 
 The test always verifies the server's certificate and hostname, and you can't turn that off. Connect with the hostname on the certificate. If the load generator can't resolve it, add it to `/etc/hosts`.
@@ -122,7 +127,9 @@ LOAD_TEST_CA_FILE=<path to ca.pem> locust -f locustfile.py \
   --csv results/run --html results/run.html
 ```
 
-Locust shares the users among `SMTPSender`, `IMAPReader`, `IMAPSignIn`, `InboundSender` and `DeliveryWatcher` by their weights, 3, 2, 1, 2 and 1. To run some of them only, name them after the options, for example `IMAPReader`, or add `--tags smtp`, `--tags imap`, `--tags signin` or `--tags inbound`.
+Locust shares the users among `SMTPSender`, `IMAPReader`, `IMAPSignIn`, `InboundSender`, `DeliveryWatcher` and `OutboundSender` by their weights, 3, 2, 1, 2, 1 and 1. To run some of them only, name them after the options, for example `IMAPReader`, or add `--tags smtp`, `--tags imap`, `--tags signin`, `--tags inbound` or `--tags outbound`.
+
+A test with `OutboundSender` stops at start unless the outbound sink is running. To run the others without it, add `--exclude-tags outbound`.
 
 To use the web UI instead, leave out `--headless`, `--users`, `--spawn-rate` and `--run-time`, and open `http://localhost:8089`.
 
@@ -141,8 +148,9 @@ Locust exits with status 1 if any request failed. Each failure starts with its e
 | `tls` | The TLS handshake or the certificate check failed |
 | `rejected` | IMAP only: the server answered `NO`, such as for a wrong password |
 | `protocol` | Any other unexpected reply |
-| `lost` | `delivery` only: the server accepted a message on port 25, but it wasn't in the inbox within `LOAD_TEST_LOSS_SECONDS` |
-| `duplicate` | `delivery` only: the same message was stored in the inbox twice |
+| `lost` | `delivery` only: the server accepted a message, but it wasn't in the inbox or at the outbound sink within `LOAD_TEST_LOSS_SECONDS` |
+| `duplicate` | `delivery` only: the same message was stored in the inbox, or reached the outbound sink, twice |
+| `dkim` | `OUTBOUND` `delivery` only: the message reached the sink without a DKIM signature, or with one that doesn't verify |
 
 A rate-limit or greylisting reply is a failure, because a mail app would have to retry. The rate the server can sustain is the rate it reaches without them.
 
@@ -162,6 +170,45 @@ Each watcher in IDLE adds a few database queries a second to Raven, so watch ten
 
 All the mail comes from the load generator's address on port 25, so that address needs to be exempt from Postfix's client limits, as for seeding.
 
+### Outbound delivery and DKIM
+
+`OUTBOUND` `delivery` is the time from the start of an `OutboundSender` session on port 587 until another domain's mail server has the whole message. It covers sign-in, the Postfix queue, OpenDKIM signing and delivery over SMTP. Nothing goes to the internet: `remote.test` is a reserved name, and the cluster's CoreDNS points it at `outbound_sink.py` on the load generator. The sink keeps no mail. For each message it records the time, the token and whether the DKIM signature verifies, and `OutboundSender` reads that as the test runs.
+
+A message that arrives unsigned, or with a signature that doesn't verify, counts as a `dkim` failure, with its time. One that doesn't arrive within `LOAD_TEST_LOSS_SECONDS` counts as lost.
+
+To set it up:
+
+1. Save OpenDKIM's public key record, so the sink can check signatures without public DNS. Replace `example.com` with your domain:
+
+   ```bash
+   kubectl -n opengovmail exec <release>-opendkim-0 -- cat /etc/dkimkeys/example.com/mail.txt > test_data/dkim.txt
+   ```
+
+2. Point `remote.test` at the load generator. On k3s, run this from the repository root where `kubectl` reaches the cluster, with the address the server's pods reach the load generator on:
+
+   ```bash
+   test/load/remote_test_dns.sh 12.34.56.78
+   ```
+
+   It adds the records to the `coredns-custom` ConfigMap, which k3s doesn't overwrite. On other clusters, add the server block from the script to CoreDNS's Corefile. Remove the records after the test with `test/load/remote_test_dns.sh --remove`.
+
+3. On the load generator, start the sink in this folder and leave it running. Port 25 needs root:
+
+   ```bash
+   sudo .venv/bin/python outbound_sink.py --dkim-key test_data/dkim.txt \
+     --tls-cert <certificate.pem> --tls-key <key.pem>
+   ```
+
+   With a certificate, the sink offers STARTTLS, as most mail servers do, so the time includes Postfix's TLS handshake. Postfix doesn't check the certificate of other servers, so a self-signed one works. Without `--tls-cert`, mail arrives in plain text. Run Locust on the same machine as the sink, because it reads the sink's file.
+
+While a test runs, record the Postfix queue with:
+
+```bash
+test/load/postfix_queue.sh opengovmail 5 > results/postfix-queue.csv
+```
+
+It prints the number of messages in the incoming, active, deferred and hold queues every 5 seconds. A queue that keeps growing means Postfix can't deliver as fast as mail arrives, so that load can't be sustained even if every message is delivered in time.
+
 ### The raw request log
 
 Each Locust process writes every request to its own CSV file in `results/raw/`, named `requests-<time>-<host>-<process>.csv`. Locust's own CSV includes the warm-up and rounds the times, so the analysis uses these files instead. The columns are:
@@ -170,17 +217,17 @@ Each Locust process writes every request to its own CSV file in `results/raw/`, 
 |---|---|
 | `started` | When the request started, in Unix seconds |
 | `user` | The Locust user class that made it |
-| `type`, `name` | `SMTP`, `IMAP` or `INBOUND`, and the request name from the tables above |
+| `type`, `name` | `SMTP`, `IMAP`, `INBOUND` or `OUTBOUND`, and the request name from the tables above |
 | `response_ms` | How long the server took, in milliseconds |
 | `late_ms` | How late the request started against its schedule, in milliseconds. Add it to `response_ms` for the time a user would have waited |
 | `bytes` | Bytes sent or fetched |
 | `ok` | `1` for success, `0` for failure |
 | `error_class`, `error` | For a failure, the error class and the message |
-| `detail` | For `INBOUND` requests, the message's token, to follow one message from its send to its delivery |
+| `detail` | For `INBOUND` and `OUTBOUND` requests, the message's token, to follow one message from its send to its delivery |
 
 ## Run the unit tests
 
-The unit tests check how replies are classified, how settings are read, the message mix, the schedule, the raw log, IMAP parsing and how deliveries are matched to their sends. They need only Python:
+The unit tests check how replies are classified, how settings are read, the message mix, the schedule, the raw log, IMAP parsing, how deliveries are matched to their sends, and the outbound sink's DKIM checks. They need only Python, except the sink's tests, which run when the dependencies from `requirements.txt` and `openssl` are installed:
 
 ```bash
 python3 -m unittest -v

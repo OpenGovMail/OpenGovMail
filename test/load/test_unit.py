@@ -15,7 +15,10 @@ from pathlib import Path
 import config
 import messages
 import smtp_replies as r
-from delivery import DUPLICATE, LOST, Tracker, tokens_in_fetch
+import importlib.util
+import shutil
+import subprocess
+from delivery import DKIM, DUPLICATE, LOST, SINK_COLUMNS, Tracker, sink_arrival, token_in, tokens_in_fetch
 from imap_util import fetched_uids, folder_names, quote
 from reporting import RAW_COLUMNS, RawLog, Schedule
 from provision_users import UsersFile, new_password
@@ -319,6 +322,84 @@ class DeliveryTest(unittest.TestCase):
     def test_unknown_tokens_are_ignored(self):
         self.tracker.arrived("from-another-process", 41, 1001.0)
         self.assertEqual(self.reports, [])
+        self.now = 1062.0
+        self.tracker.check()  # and forgotten after loss_seconds
+        self.assertEqual(self.tracker.early, {})
+
+    def test_arrival_before_the_sender_reads_250(self):
+        self.assertFalse(self.tracker.arrived("t1", 7, 1000.4))
+        self.tracker.accepted("t1", "a@remote.test", 1700000000.0, 1000.0, 0.0)
+        name, seconds, failure, _ = self.reports[0]
+        self.assertEqual((name, failure), ("delivery", None))
+        self.assertAlmostEqual(seconds, 0.4)
+        self.assertEqual(self.tracker.pending, {})
+        # Both copies of a message stored twice can arrive before the 250.
+        self.tracker.arrived("t2", 8, 1000.5)
+        self.tracker.arrived("t2", 9, 1000.5)
+        self.tracker.accepted("t2", "a@remote.test", 1700000000.0, 1000.0, 0.0)
+        self.assertEqual([r[2] and r[2].error_class for r in self.reports], [None, None, DUPLICATE])
+
+    def test_token_in(self):
+        self.assertEqual(token_in(b"Subject: x\r\nX-Load-Test-Token: ab12\r\n\r\nX-Load-Test-Token: no\r\n"), "ab12")
+        self.assertIsNone(token_in(b"Subject: x\r\n\r\nX-Load-Test-Token: in the body\r\n"))
+
+    def test_sink_rows(self):
+        def row(token, dkim, error=""):
+            return ["1700000001.250000", token, dkim, error, "4096", "12.34.56.78"]
+        for token in ("good", "unsigned", "bad"):
+            self.tracker.accepted(token, "a@remote.test", 1700000000.0, 1700000000.0, 0.0)
+        sink_arrival(list(SINK_COLUMNS), 1, self.tracker)  # the header
+        sink_arrival(row("good", "pass"), 2, self.tracker)
+        sink_arrival(row("unsigned", "none"), 3, self.tracker)
+        sink_arrival(row("bad", "fail", "body hash mismatch"), 4, self.tracker)
+        sink_arrival(row("good", "pass"), 5, self.tracker)  # Postfix delivered it again
+        self.assertEqual([r[1] for r in self.reports[:3]], [1.25, 1.25, 1.25])
+        self.assertEqual([r[2] and r[2].error_class for r in self.reports],
+                         [None, DKIM, DKIM, DUPLICATE])
+
+
+@unittest.skipUnless(importlib.util.find_spec("dkim") and importlib.util.find_spec("aiosmtpd")
+                     and shutil.which("openssl"), "needs requirements.txt installed, and openssl")
+class SinkTest(unittest.TestCase):
+    def test_dkim(self):
+        import dkim
+        from outbound_sink import check_dkim, key_lookup, read_dkim_key
+        with tempfile.TemporaryDirectory() as d:
+            key = Path(d, "mail.private")
+            subprocess.run(["openssl", "genrsa", "-out", key, "2048"], check=True, capture_output=True)
+            der = subprocess.run(["openssl", "rsa", "-in", key, "-pubout", "-outform", "DER"],
+                                 check=True, capture_output=True).stdout
+            import base64
+            p = base64.b64encode(der).decode()
+            # As opendkim-genkey writes mail.txt, with the key split over strings.
+            Path(d, "mail.txt").write_text(
+                f'mail._domainkey\tIN\tTXT\t( "v=DKIM1; h=sha256; k=rsa; "\n\t  "p={p[:200]}"\n\t  "{p[200:]}" )'
+                ' ; ----- DKIM key mail for example.com\n')
+            selector, record = read_dkim_key(Path(d, "mail.txt"))
+            self.assertEqual((selector, record), ("mail", f"v=DKIM1; h=sha256; k=rsa; p={p}".encode()))
+            lookup = key_lookup(selector, record)
+            message = (b"From: u@example.com\r\nTo: x@remote.test\r\nSubject: hi\r\n"
+                       b"X-Load-Test-Token: ab12\r\n\r\nHello\r\n")
+            signed = dkim.sign(message, b"mail", b"example.com", key.read_bytes(),
+                               include_headers=[b"From", b"To", b"Subject"]) + message
+            self.assertEqual(check_dkim(signed, lookup), ("pass", ""))
+            self.assertEqual(check_dkim(signed.replace(b"Hello", b"Hullo"), lookup)[0], "fail")
+            self.assertEqual(check_dkim(message, lookup), ("none", ""))
+            self.assertEqual(check_dkim(signed, key_lookup("other", record))[0], "fail")
+
+    def test_arrival_log(self):
+        from outbound_sink import ArrivalLog
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "sink", "arrivals.csv")
+            for _ in range(2):  # a restarted sink appends, with one header
+                log = ArrivalLog(path)
+                log.write(1700000001.25, "ab12", "pass", "", 4096, "12.34.56.78")
+                log.close()
+            with open(path, newline="") as f:
+                rows = list(csv.reader(f))
+            self.assertEqual(rows[0], list(SINK_COLUMNS))
+            self.assertEqual(len(rows), 3)
+            self.assertEqual(rows[1][:3], ["1700000001.250000", "ab12", "pass"])
 
 
 class SessionSettingsTest(unittest.TestCase):
@@ -330,6 +411,7 @@ class SessionSettingsTest(unittest.TestCase):
             self.assertEqual(config.signin_interval(), 10.0)
             self.assertEqual(config.inbound_interval(), 60.0)
             self.assertEqual(config.loss_seconds(), 60.0)
+            self.assertEqual(config.outbound_interval(), 60.0)
 
     def test_bad_values_stop(self):
         for env in ({"LOAD_TEST_SEND_INTERVAL": "0"}, {"LOAD_TEST_THINK_MIN": "fast"},
