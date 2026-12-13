@@ -225,9 +225,62 @@ Each Locust process writes every request to its own CSV file in `results/raw/`, 
 | `error_class`, `error` | For a failure, the error class and the message |
 | `detail` | For `INBOUND` and `OUTBOUND` requests, the message's token, to follow one message from its send to its delivery |
 
+## Analyze the runs
+
+`analyze.py` turns the raw logs into capacity numbers with 95% confidence intervals. It needs only Python. Requests inside one run depend on each other, so each run counts as one sample, and the intervals come from the spread between runs at the same load.
+
+1. Get the statistics for each run, over its steady window. By default the window starts 300 seconds after the first request, after ramp-up and warm-up, and lasts 900 seconds:
+
+   ```bash
+   python3 analyze.py run results/raw -o results/run1.json
+   ```
+
+   Give the raw files or folders of every Locust process in the run. Change the window with `--skip` and `--duration`, or start it at a Unix time with `--start`. A delivery or a lost message belongs to the window its send started in. The output gives each request's count, throughput and p50, p95 and p99, the error rate, lost messages, lateness, drift and an MSER-5 check of the warm-up length.
+
+2. Combine the runs at one load:
+
+   ```bash
+   python3 analyze.py level results/run*.json --scenario mail-flow --load 6000 -o results/level-6000.json
+   ```
+
+   It gives the verdict, `pass` or `fail` with the reasons, and the stopping rule: `add a run` until there are 5 runs and every interval is within 10% of its mean, then `enough`, or `high variance` after 10 runs.
+
+3. Build the capacity table and charts from the levels of every scenario:
+
+   ```bash
+   python3 analyze.py report results/level-*.json --profile 4cpu-16gb
+   ```
+
+   With `--update-docs README.md ../../docs/reference/capacity.md`, it writes the table between `<!-- capacity:4cpu-16gb:start -->` and `<!-- capacity:4cpu-16gb:end -->`, and the Mermaid charts of p95 against load between `<!-- capacity:4cpu-16gb-charts:start -->` and `<!-- capacity:4cpu-16gb-charts:end -->`. It changes nothing else in the files. A scenario's capacity is its highest load that passed with enough runs.
+
+A load passes only if all of these hold:
+
+| Check | Requirement |
+|---|---|
+| Inbound delivery, port 25 until the message is in the inbox | p95 under 5 s |
+| Sending, the whole session on port 587 | p95 under 2 s |
+| Outbound delivery, port 587 until the outbound sink has it | p95 under 10 s |
+| IMAP sign-in | p95 under 1 s |
+| IMAP FETCH of headers, bodies and new mail | p95 under 1 s |
+| Each p95 above | Under its target in every run, and the upper end of its 95% interval under it too |
+| Errors, rate limits included | The upper end of the 95% interval under 1% |
+| Lost messages | None |
+| Lateness | Under 0.5% of operations start more than 1 s late, in every run |
+| Steadiness | Throughput drifts under 5% across the window, and no p95 rises 20% or more from the first half to the second, in every run |
+
+The p95 targets apply to the time a user waited: the response time plus how late the request started. A slow server therefore can't pass by sending fewer requests.
+
+How the intervals are computed:
+
+- **p95 and throughput:** the mean of the runs' values ± t(0.975, R − 1) · s / √R, where R is the number of runs and s their standard deviation.
+- **Errors:** each operation counts once: a whole send session, not each of its steps. If a chi-square test finds the runs share one error rate, the runs' counts are pooled into a Wilson interval. Otherwise, the runs' error rates get a t interval.
+- **p95 trend:** only judged with at least 100 successful requests in each half of the window.
+
+`analyze.py` can't check that the server handled the whole offered load, that the Postfix queue stayed flat, or that no pod restarted, so `level` lists them under `not_checked`. Check the queue with `postfix_queue.sh`, and the pods with `kubectl get pods`, for each run.
+
 ## Run the unit tests
 
-The unit tests check how replies are classified, how settings are read, the message mix, the schedule, the raw log, IMAP parsing, how deliveries are matched to their sends, and the outbound sink's DKIM checks. They need only Python, except the sink's tests, which run when the dependencies from `requirements.txt` and `openssl` are installed:
+The unit tests check how replies are classified, how settings are read, the message mix, the schedule, the raw log, IMAP parsing, how deliveries are matched to their sends, and the outbound sink's DKIM checks, and the statistics in `analyze.py` against values computed by hand. They need only Python, except the sink's tests, which run when the dependencies from `requirements.txt` and `openssl` are installed:
 
 ```bash
 python3 -m unittest -v
