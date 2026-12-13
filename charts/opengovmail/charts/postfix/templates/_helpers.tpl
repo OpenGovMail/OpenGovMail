@@ -22,6 +22,27 @@ postfix.fullname — the Deployment and ConfigMap keep the release-prefixed name
 {{- (((.Values.global).serviceNames).postfix) | default "postfix" -}}
 {{- end -}}
 
+{{/* One of postfix.clientLimits, checked to be a whole number of 0 or more.
+Takes (list "<name>" <value>). A missing or null value fails instead of
+rendering 0, which would turn the limit off. */}}
+{{- define "postfix.clientLimit" -}}
+{{- $name := index . 0 -}}
+{{- $value := index . 1 -}}
+{{- $ok := false -}}
+{{- if or (kindIs "int" $value) (kindIs "int64" $value) -}}
+{{- $ok = ge (int64 $value) 0 -}}
+{{- else if kindIs "float64" $value -}}
+{{- /* Values files give numbers as floats, and large ones print as 1e+06. */ -}}
+{{- $ok = and (ge $value 0.0) (eq $value (floor $value)) -}}
+{{- else if kindIs "string" $value -}}
+{{- $ok = regexMatch "^[0-9]+$" $value -}}
+{{- end -}}
+{{- if not $ok -}}
+{{- fail (printf "postfix.clientLimits.%s must be a whole number of 0 or more, not %v" $name $value) -}}
+{{- end -}}
+{{- $value | int64 -}}
+{{- end -}}
+
 {{- define "postfix.chart" -}}
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" -}}
 {{- end -}}

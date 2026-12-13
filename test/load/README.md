@@ -20,7 +20,16 @@ You need:
 - Test users on the server. Create them as [Add users](../../docs/how-to/add-users.md) describes. The test doesn't create users, and it stops at start if it has none.
 - If the server's certificate is signed by a private or self-signed CA, a PEM file with that CA certificate.
 
-The chart's default Postfix settings allow 10 connections a minute from one client address. Above that, Postfix refuses connections from the load generator, and the test reports them as `rate_limited` failures.
+The chart's default Postfix settings allow 10 connections a minute from one client address. Above that, Postfix refuses connections from the load generator, and the test reports them as `rate_limited` failures. To measure the server rather than that limit, exempt the load generator's address in your values file and upgrade the installation:
+
+```yaml
+postfix:
+  clientLimits:
+    exceptions:
+      - 12.34.56.78/32
+```
+
+The exemption doesn't let the load generator relay mail. Remove it after the test.
 
 ## Set up
 
