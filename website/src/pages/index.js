@@ -54,27 +54,28 @@ export default function Home() {
       <div className="ogm-home">
         <header className="ogm-hero">
           <div className="container">
-            <div className="ogm-hero__grid">
-              <div>
-                <div className="ogm-badge">
-                  <span className="ogm-badge__dot">Open source</span>
-                  Apache License 2.0
-                </div>
-                <h1>
-                  Email and collaboration, <span className="ogm-gradient-text">on your own servers.</span>
-                </h1>
-                <p className="ogm-hero__lead">
-                  OpenGovMail brings mail, chat, calendars, files and sign-in together in one Helm chart for Kubernetes.
-                </p>
-                <div className="ogm-actions">
-                  <Link className="ogm-btn ogm-btn--primary" to="/docs/quickstart">
-                    Start the quickstart {ICONS.arrow}
-                  </Link>
-                  <Link className="ogm-btn ogm-btn--ghost" to="/docs">
-                    {ICONS.book} Read the docs
-                  </Link>
-                </div>
+            <div className="ogm-hero__intro">
+              <p className="ogm-kicker">
+                <span>Open source</span>
+                <span className="ogm-kicker__sep" aria-hidden="true" />
+                <span>Apache License 2.0</span>
+              </p>
+              <h1>
+                Email and collaboration, <span className="ogm-mark">on your own servers.</span>
+              </h1>
+              <p className="ogm-hero__lead">
+                OpenGovMail brings mail, chat, calendars, files and sign-in together in one Helm chart for Kubernetes.
+              </p>
+              <div className="ogm-actions">
+                <Link className="ogm-btn ogm-btn--primary" to="/docs/quickstart">
+                  Start the quickstart {ICONS.arrow}
+                </Link>
+                <Link className="ogm-btn ogm-btn--ghost" to="/docs">
+                  {ICONS.book} Read the docs
+                </Link>
               </div>
+            </div>
+            <div className="ogm-hero__demo">
               <Terminal />
             </div>
           </div>

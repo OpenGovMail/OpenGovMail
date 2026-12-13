@@ -109,6 +109,8 @@ module.exports = {
           customCss: [
             require.resolve('@fontsource-variable/inter/index.css'),
             require.resolve('@fontsource-variable/jetbrains-mono/index.css'),
+            require.resolve('@fontsource-variable/fraunces/index.css'),
+            require.resolve('@fontsource-variable/fraunces/wght-italic.css'),
             require.resolve('./src/css/custom.css'),
           ],
         },
