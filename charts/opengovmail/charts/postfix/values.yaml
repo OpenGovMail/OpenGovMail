@@ -28,6 +28,25 @@ hostPort:
 probes:
   enabled: true
 
+# Postfix's per-client limits. Postfix's anvil service counts each client IP
+# address separately over rateTimeUnit. A client over a limit gets 421 or 450
+# replies. 0 turns a limit off. The defaults suit a small installation.
+clientLimits:
+  # Connections a client may open per rateTimeUnit (smtpd_client_connection_rate_limit).
+  connectionRate: 10
+  # Messages a client may send per rateTimeUnit (smtpd_client_message_rate_limit).
+  messageRate: 100
+  # Recipients a client may send to per rateTimeUnit (smtpd_client_recipient_rate_limit).
+  recipientRate: 200
+  # Connections a client may hold open at once (smtpd_client_connection_count_limit).
+  connectionCount: 20
+  # The period the rate limits count over (anvil_rate_time_unit).
+  rateTimeUnit: 60s
+  # Client networks or addresses exempt from all the limits above, such as a
+  # load generator: [12.34.56.78/32]. mynetworks (127.0.0.0/8) stays exempt.
+  # This doesn't let them relay; that still needs mynetworks or a sign-in.
+  exceptions: []
+
 resources: {}
 
 podSecurityContext:

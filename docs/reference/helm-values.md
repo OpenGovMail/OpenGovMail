@@ -20,6 +20,12 @@ Give secrets on the command line. Do not put them in the values file. Read [Secr
 | Field | Description | Example |
 |---|---|---|
 | `postfix.enabled` | Run Postfix. | `true` |
+| `postfix.clientLimits.connectionRate` | Connections one client address may open per `rateTimeUnit`. `0` turns the limit off. | `10` |
+| `postfix.clientLimits.messageRate` | Messages one client address may send per `rateTimeUnit`. `0` turns the limit off. | `100` |
+| `postfix.clientLimits.recipientRate` | Recipients one client address may send to per `rateTimeUnit`. `0` turns the limit off. | `200` |
+| `postfix.clientLimits.connectionCount` | Connections one client address may hold open at once. `0` turns the limit off. | `20` |
+| `postfix.clientLimits.rateTimeUnit` | The period the rate limits count over. | `60s` |
+| `postfix.clientLimits.exceptions` | Client networks or addresses exempt from the limits above, such as a load generator. `127.0.0.0/8` is always exempt. Being exempt doesn't let a client relay mail. | `[12.34.56.78/32]` |
 | `opendkim.enabled` | Run OpenDKIM. | `true` |
 | `opendkim.domains` | Domains to sign for. Empty signs for `global.domain` with selector `mail`. | `[{domain: example.com, dkimSelector: mail}]` |
 | `raven.enabled` | Run Raven. | `true` |
