@@ -79,6 +79,24 @@ def inbound_interval():
     return _positive_float("LOAD_TEST_INBOUND_INTERVAL", 60.0)
 
 
+def outbound_interval():
+    """Seconds between messages from one OutboundSender."""
+    return _positive_float("LOAD_TEST_OUTBOUND_INTERVAL", 60.0)
+
+
+def sink_log():
+    """The CSV file outbound_sink.py writes and OutboundSender reads."""
+    return Path(os.environ.get("LOAD_TEST_SINK_LOG") or HERE / "results" / "sink" / "arrivals.csv")
+
+
+def check_sink():
+    """Raise ConfigError unless outbound_sink.py has started writing its log."""
+    if not sink_log().is_file():
+        raise ConfigError(f"{sink_log()} doesn't exist. Start outbound_sink.py on this machine "
+                          "before a test with OutboundSender, with the same LOAD_TEST_SINK_LOG, "
+                          "or leave OutboundSender out with --exclude-tags outbound.")
+
+
 def loss_seconds():
     """Seconds after which an accepted message that hasn't arrived counts as lost."""
     return _positive_float("LOAD_TEST_LOSS_SECONDS", 60.0)
@@ -125,6 +143,7 @@ def check():
     session_minutes()
     signin_interval()
     inbound_interval()
+    outbound_interval()
     loss_seconds()
     if CA_FILE is not None:
         if not os.path.isfile(CA_FILE):

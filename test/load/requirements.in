@@ -2,3 +2,6 @@
 # everything they need, with hashes. To change a version, edit this file and
 # regenerate requirements.txt as README.md describes.
 locust
+# outbound_sink.py: the SMTP server for remote.test, and DKIM checks
+aiosmtpd
+dkimpy
