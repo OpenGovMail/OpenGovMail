@@ -16,8 +16,8 @@ Each task opens its own connection. Locust reports the connection and sign-in as
 You need:
 
 - Python 3.12 or later on the machine that sends the load.
-- Network access from that machine to ports 587 and 993 on the server.
-- Test users on the server. Create them as [Add users](../../docs/how-to/add-users.md) describes. The test doesn't create users, and it stops at start if it has none.
+- Network access from that machine to ports 25, 587 and 993 on the server, and to ThunderID on port 8090.
+- The `RAVEN_SYSTEM` client secret, the value of `global.ravenIdp.clientSecret`, to create the test users. The test itself doesn't create users, and it stops at start if it has none.
 - If the server's certificate is signed by a private or self-signed CA, a PEM file with that CA certificate.
 
 The chart's default Postfix settings allow 10 connections a minute from one client address. Above that, Postfix refuses connections from the load generator, and the test reports them as `rate_limited` failures.
@@ -35,14 +35,40 @@ The chart's default Postfix settings allow 10 connections a minute from one clie
 
    `--require-hashes` makes pip refuse any package that doesn't match the hash in `requirements.txt`.
 
-2. List the test users in `test_data/users.csv`, with a header row:
+2. Create the test users in ThunderID's `default` organization unit. This creates `loadtest0001` to `loadtest1000`, each with a random password, and lists them in `test_data/users.csv`:
+
+   ```bash
+   export LOAD_TEST_CA_FILE=<path to ca.pem>
+   LOAD_TEST_THUNDER_CLIENT_SECRET=<RAVEN_SYSTEM client secret> \
+     python3 provision_users.py --count 1000 --domain example.com
+   ```
+
+   ThunderID's address defaults to `https://<domain>:8090`; set `--thunder-url` for an external ThunderID. Users already in `users.csv` are skipped, so you can run it again to add more. A user that exists in ThunderID but isn't in the file is reported, because its password is unknown.
+
+   The test signs in with `username` and `password`, and sends mail to the `email` addresses. Git ignores `test_data/` and `results/`, so the passwords aren't committed. To use users you created another way, list them in the same format:
 
    ```csv
    username,email,password
    <username>,<username>@example.com,<password>
    ```
 
-   The test signs in with `username` and `password`, and sends mail to the `email` addresses. Git ignores `test_data/` and `results/`, so the passwords aren't committed.
+3. Fill each user's inbox with the same 200 messages. They arrive on port 25 from `seed@loadgen.test`, as mail from another server would:
+
+   ```bash
+   python3 seed_mailboxes.py --host mail.example.com --messages 200 --seed 1
+   ```
+
+   The same `--seed` gives the same messages every time: 70% about 4 KB, 25% about 40 KB and 5% with a 256 KB attachment, about 30 KB each on average. 1000 users with 200 messages each come to about 6 GB: roughly half in Raven's databases and half as attachments in SeaweedFS. Check that `raven.persistence.size` and SeaweedFS's volume have room. The script waits until IMAP shows every message, skips inboxes that already hold them, reports any inbox that holds some but fewer, and saves a summary in `results/`.
+
+   One address sending this much mail on port 25 needs to be exempt from Postfix's client limits, or the run stops with `rate_limited` failures.
+
+4. Record how much data the test uses. From the repository root, on a machine where `kubectl` reaches the cluster, run:
+
+   ```bash
+   test/load/storage_usage.sh <namespace>
+   ```
+
+   It prints the size of Raven's databases and of SeaweedFS's data, which holds the attachments, in KiB.
 
 ## Settings
 
