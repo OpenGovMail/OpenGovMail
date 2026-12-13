@@ -15,6 +15,7 @@ from pathlib import Path
 import config
 import messages
 import smtp_replies as r
+from delivery import DUPLICATE, LOST, Tracker, tokens_in_fetch
 from imap_util import fetched_uids, folder_names, quote
 from reporting import RAW_COLUMNS, RawLog, Schedule
 from provision_users import UsersFile, new_password
@@ -238,6 +239,8 @@ class RawLogTest(unittest.TestCase):
             failure = r.SMTPFailure(r.RATE_LIMITED, 421, "4.7.0 too many connections")
             log.on_request("SMTP", "connect", 3.0, 0, failure,
                            {"started": 1700000001.0, "user": "SMTPSender", "error_class": failure.error_class})
+            log.on_request("INBOUND", "delivery", 800.0, 0, None,
+                           {"started": 1700000002.0, "user": "DeliveryWatcher", "detail": "abc123"})
             log.close()
             with open(log.path, newline="") as f:
                 rows = list(csv.DictReader(f))
@@ -246,6 +249,7 @@ class RawLogTest(unittest.TestCase):
             self.assertEqual(rows[0]["late_ms"], "2.500")
             self.assertEqual((rows[0]["ok"], rows[0]["bytes"]), ("1", "4096"))
             self.assertEqual((rows[1]["ok"], rows[1]["error_class"]), ("0", "rate_limited"))
+            self.assertEqual((rows[0]["detail"], rows[2]["detail"]), ("", "abc123"))
             self.assertTrue(os.path.basename(log.path).startswith("requests-"))
 
 
@@ -266,6 +270,57 @@ class IMAPParseTest(unittest.TestCase):
         self.assertEqual(quote('Sent "x"'), '"Sent \\"x\\""')
 
 
+class DeliveryTest(unittest.TestCase):
+    def setUp(self):
+        self.now = 1000.0
+        self.reports = []
+        self.tracker = Tracker(lambda name, started, seconds, failure=None, context=None:
+                               self.reports.append((name, seconds, failure, context)),
+                               loss_seconds=60, clock=lambda: self.now)
+
+    def test_tokens_in_fetch(self):
+        data = [(b"7 (UID 41 BODY[HEADER.FIELDS (X-LOAD-TEST-TOKEN)] {50}",
+                 b"X-Load-Test-Token: 0123abcd\r\n\r\n"), b")",
+                (b"8 (UID 42 BODY[HEADER.FIELDS (X-LOAD-TEST-TOKEN)] {2}", b"\r\n"), b")"]
+        self.assertEqual(tokens_in_fetch(data, 40), [(41, "0123abcd"), (42, None)])
+        # "43:*" returns the newest message even when its UID is 42.
+        self.assertEqual(tokens_in_fetch(data, 42), [])
+
+    def test_delivery_time_counts_from_the_send(self):
+        self.tracker.watch("a@example.com")
+        self.assertEqual(self.tracker.recipients(), ["a@example.com"])
+        self.tracker.accepted("t1", "a@example.com", 1700000000.0, 1000.0, 5.0)
+        self.tracker.arrived("t1", 41, 1001.25)
+        name, seconds, failure, context = self.reports[0]
+        self.assertEqual((name, seconds, failure), ("delivery", 1.25, None))
+        self.assertEqual(context, {"late_ms": 5.0, "detail": "t1"})
+        self.tracker.unwatch("a@example.com")
+        self.assertEqual(self.tracker.recipients(), [])
+
+    def test_lost_after_loss_seconds(self):
+        self.tracker.accepted("t1", "a@example.com", 1700000000.0, 1000.0, 0.0)
+        self.now = 1060.0
+        self.tracker.check()
+        self.assertEqual(self.reports, [])
+        self.now = 1060.5
+        self.tracker.check()
+        self.assertEqual(self.reports[0][2].error_class, LOST)
+        self.tracker.arrived("t1", 41, 1061.0)  # too late: it already counted as lost
+        self.assertEqual(len(self.reports), 1)
+
+    def test_duplicates(self):
+        self.tracker.accepted("t1", "a@example.com", 1700000000.0, 1000.0, 0.0)
+        self.tracker.arrived("t1", 41, 1001.0)
+        self.tracker.arrived("t1", 41, 1001.5)  # a second watcher on the same mailbox
+        self.assertEqual(len(self.reports), 1)
+        self.tracker.arrived("t1", 44, 1002.0)  # stored twice
+        self.assertEqual(self.reports[1][2].error_class, DUPLICATE)
+
+    def test_unknown_tokens_are_ignored(self):
+        self.tracker.arrived("from-another-process", 41, 1001.0)
+        self.assertEqual(self.reports, [])
+
+
 class SessionSettingsTest(unittest.TestCase):
     def test_defaults(self):
         with mock.patch.dict(os.environ, {}, clear=True):
@@ -273,10 +328,13 @@ class SessionSettingsTest(unittest.TestCase):
             self.assertEqual(config.think_time(), (30.0, 90.0))
             self.assertEqual(config.session_minutes(), 15.0)
             self.assertEqual(config.signin_interval(), 10.0)
+            self.assertEqual(config.inbound_interval(), 60.0)
+            self.assertEqual(config.loss_seconds(), 60.0)
 
     def test_bad_values_stop(self):
         for env in ({"LOAD_TEST_SEND_INTERVAL": "0"}, {"LOAD_TEST_THINK_MIN": "fast"},
-                    {"LOAD_TEST_THINK_MIN": "50", "LOAD_TEST_THINK_MAX": "10"}):
+                    {"LOAD_TEST_THINK_MIN": "50", "LOAD_TEST_THINK_MAX": "10"},
+                    {"LOAD_TEST_LOSS_SECONDS": "-1"}):
             with self.subTest(env=env), mock.patch.dict(os.environ, env, clear=True):
                 with self.assertRaises(config.ConfigError):
                     config.check()
