@@ -41,6 +41,8 @@ You don't need a domain, DNS records or Let's Encrypt. The server uses `example.
 
    Running it again is safe. The secrets it generates stay in `/var/lib/opengovmail-loadtest/secrets.env`.
 
+   On a server that already runs k3s or cert-manager, the script keeps them and records their versions. Put the test in its own namespace with `--namespace loadtest --release loadtest`, give `run.py`, `search.py` and `campaign.py` the same `--namespace`, and stop everything else that uses ports 25, 587, 143, 993 or 8090 first. Anything else still running on the server takes CPU and memory from the results.
+
 `values.yaml` lists every way the installation differs from `values-example.yaml`: the private CA, no Nextcloud, Tuwunel, autodiscovery or backups, and Rspamd off. With Rspamd off, nothing looks up public DNS blocklists, which would block the server for sending them thousands of queries, and whose latency would end up in the results.
 
 ## Set up the load generator
