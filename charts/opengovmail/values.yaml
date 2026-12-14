@@ -113,7 +113,7 @@ autodiscover:
   enabled: false
   image:
     repository: nginxinc/nginx-unprivileged
-    tag: "1.30-alpine3.24"
+    tag: "1.31-alpine3.24"
     pullPolicy: IfNotPresent
   resources:
     requests:
