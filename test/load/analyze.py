@@ -40,6 +40,9 @@ MAX_DRIFT = 0.05         # throughput changes under 5% across the window
 MAX_P95_TREND = 0.20     # p95 changes under 20% between the window's halves
 MIN_TREND_COUNT = 100    # successful requests needed in each half to judge the trend
 MIN_RUNS, MAX_RUNS = 5, 10
+# Checks the raw logs can't make. The campaign scripts add them to each run's
+# summary under "checks", as {"ok": bool, "detail": str}.
+CAMPAIGN_CHECKS = ("offered load delivered", "Postfix queue growth", "pod restarts")
 PRECISION = 0.10         # the stopping rule: each interval within 10% of its mean
 Z = 1.959964             # 95%, for Wilson intervals
 
@@ -374,6 +377,15 @@ def analyze_level(runs, scenario=None, load=None, unit=None):
             if trend >= MAX_P95_TREND:
                 reasons.append(f"run {r_i}: {key} p95 rose {trend:.0%} across the window")
 
+    not_checked = []
+    for name in CAMPAIGN_CHECKS:
+        if not all(name in r.get("checks", {}) for r in runs):
+            not_checked.append(name)
+            continue
+        for r_i, r in enumerate(runs, 1):
+            if not r["checks"][name]["ok"]:
+                reasons.append(f"run {r_i}: {r['checks'][name]['detail']}")
+
     n = len(runs)
     if n < MIN_RUNS:
         stopping = "add a run"
@@ -390,7 +402,7 @@ def analyze_level(runs, scenario=None, load=None, unit=None):
         "reasons": reasons,
         "stopping": stopping,
         "wide_intervals": wide,
-        "not_checked": ["offered load delivered", "Postfix queue growth", "pod restarts"],
+        "not_checked": not_checked,
     }
 
 

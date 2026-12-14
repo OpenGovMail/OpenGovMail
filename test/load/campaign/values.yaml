@@ -1,0 +1,35 @@
+# Values for the capacity campaign's server (test/load/campaign/README.md), on
+# top of values-example.yaml, which an install from the installation guide
+# uses. setup_server.sh sets the domain, the load generator's address and the
+# secrets with --set. Every difference from values-example.yaml is here, so the
+# capacity report can list them.
+global:
+  tls:
+    # A private CA from issuer.yaml. The test needs no real domain, so Let's
+    # Encrypt can't issue certificates for it. The load generator trusts this
+    # CA's certificate.
+    issuer: loadtest-ca
+
+# Phase 1 measures mail on its own: no collaboration services, and no
+# autodiscovery hostnames, which need public DNS.
+nextcloud:
+  enabled: false
+tuwunel:
+  enabled: false
+autodiscover:
+  enabled: false
+
+# A backup during a run would change the results. Phase 3 measures one on purpose.
+backup:
+  enabled: false
+
+# Rspamd off, as in the chart's defaults, which also turns off its public DNS
+# blocklist lookups through Unbound. Thousands of test messages would flood
+# Spamhaus and other blocklists, which block heavy users, and the results
+# would include their latency. Phase 2 measures Rspamd.
+rspamd:
+  enabled: false
+unbound:
+  enabled: false
+valkey:
+  enabled: false

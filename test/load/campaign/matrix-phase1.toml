@@ -1,0 +1,25 @@
+# Phase 1 of the capacity campaign: the core mail functions on the 4 vCPU /
+# 16 GB profile, with Rspamd off. campaign.py runs the capacity search for each
+# scenario in turn. setup_server.sh installs the chart for it, with values.yaml.
+#
+# start is the first step's load, in the scenario's unit. Steps go up 1.5 times
+# each, so a start well under the capacity only adds a few short runs.
+
+profile = "4cpu-16gb"
+description = "Phase 1: 4 vCPUs (shared), 16 GB of memory, Rspamd off, 1000 users with 200 seeded messages each"
+
+[[scenarios]]
+name = "mail-flow"       # messages per hour: 50% inbound, 35% to test users, 15% to remote.test
+start = 3000
+
+[[scenarios]]
+name = "imap-sessions"   # concurrent mail apps, with 600 messages per hour
+start = 100
+
+[[scenarios]]
+name = "outbound"        # messages per hour to remote.test, with 50 mail apps
+start = 1500
+
+[[scenarios]]
+name = "signin"          # IMAP sign-ins per minute, a diagnostic of ThunderID
+start = 30
