@@ -111,9 +111,25 @@ milter_protocol = 6
 milter_default_action = accept
 smtpd_milters = inet:{{ .Values.global.serviceNames.rspamd }}:11332,inet:{{ .Values.global.serviceNames.opendkim }}:8891
 non_smtpd_milters = inet:{{ .Values.global.serviceNames.rspamd }}:11332,inet:{{ .Values.global.serviceNames.opendkim }}:8891
-smtpd_client_connection_rate_limit = 10
-smtpd_client_message_rate_limit = 100
-smtpd_client_recipient_rate_limit = 200
 smtpd_recipient_limit = 50
-anvil_rate_time_unit = 60s
-smtpd_client_connection_count_limit = 20
+
+# Per-client limits, counted by anvil per client address (postfix.clientLimits).
+{{- $limits := .Values.clientLimits }}
+smtpd_client_connection_rate_limit = {{ include "postfix.clientLimit" (list "connectionRate" $limits.connectionRate) }}
+smtpd_client_message_rate_limit = {{ include "postfix.clientLimit" (list "messageRate" $limits.messageRate) }}
+smtpd_client_recipient_rate_limit = {{ include "postfix.clientLimit" (list "recipientRate" $limits.recipientRate) }}
+smtpd_client_connection_count_limit = {{ include "postfix.clientLimit" (list "connectionCount" $limits.connectionCount) }}
+{{- if not (regexMatch "^[0-9]+[smhdw]?$" (toString $limits.rateTimeUnit)) }}
+{{- fail (printf "postfix.clientLimits.rateTimeUnit must be a time such as 60s or 1m, not %v" $limits.rateTimeUnit) }}
+{{- end }}
+anvil_rate_time_unit = {{ $limits.rateTimeUnit }}
+{{- with $limits.exceptions }}
+{{- range . }}
+{{- if not (regexMatch "^[^\\s,]+$" (toString .)) }}
+{{- fail (printf "postfix.clientLimits.exceptions entries are single networks or addresses, such as 12.34.56.78/32, not %q" (toString .)) }}
+{{- end }}
+{{- end }}
+# $mynetworks stays exempt, as in Postfix's default. Being listed here doesn't
+# allow relaying: that still needs mynetworks or SASL authentication.
+smtpd_client_event_limit_exceptions = $mynetworks{{ range . }}, {{ . }}{{ end }}
+{{- end }}
