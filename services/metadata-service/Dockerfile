@@ -19,7 +19,7 @@ COPY main.go ./
 RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o metadata-service .
 
 # Runtime stage
-FROM alpine:3.24
+FROM alpine:3.25
 
 # Upgrade the base image's packages first, so each build, including the weekly
 # rebuild, gets the Alpine security fixes released since the base image was made.
