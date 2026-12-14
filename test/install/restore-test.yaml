@@ -45,6 +45,12 @@ spec:
       # Kubernetes would set S3_PORT=tcp://... for the s3 Service, and SeaweedFS
       # reads it as its -s3.port flag and exits.
       enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: seaweedfs
           # The version the chart's SeaweedFS subchart runs.
@@ -60,6 +66,10 @@ spec:
             - -ip.bind=0.0.0.0
             - -s3
             - -s3.config=/etc/seaweedfs/s3.json
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
           ports:
             - {name: s3, containerPort: 8333}
           readinessProbe:
@@ -68,8 +78,12 @@ spec:
           volumeMounts:
             - {name: data, mountPath: /data}
             - {name: config, mountPath: /etc/seaweedfs, readOnly: true}
+            # SeaweedFS keeps its gRPC sockets in /tmp.
+            - {name: tmp, mountPath: /tmp}
       volumes:
         - name: data
+          emptyDir: {}
+        - name: tmp
           emptyDir: {}
         - name: config
           secret: {secretName: s3}
@@ -96,10 +110,19 @@ spec:
   template:
     spec:
       restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: rclone
           image: rclone/rclone:1.76.0
           args: ["mkdir", "s3:opengovmail-backups"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
           env:
             - {name: RCLONE_CONFIG_S3_TYPE, value: s3}
             - {name: RCLONE_CONFIG_S3_PROVIDER, value: SeaweedFS}
