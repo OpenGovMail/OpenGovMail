@@ -58,14 +58,14 @@ while IFS= read -r DOMAIN; do
     echo "  Key size: $DKIM_KEY_SIZE"
 
     # Create domain directory
-    mkdir -p /etc/dkimkeys/$DOMAIN
+    mkdir -p "/etc/dkimkeys/$DOMAIN"
 
     # Generate DKIM keys if missing
-    if [ ! -f /etc/dkimkeys/$DOMAIN/$DKIM_SELECTOR.private ]; then
+    if [ ! -f "/etc/dkimkeys/$DOMAIN/$DKIM_SELECTOR.private" ]; then
         echo "  Generating DKIM keys..."
-        opendkim-genkey -b $DKIM_KEY_SIZE -s $DKIM_SELECTOR -d $DOMAIN -D /etc/dkimkeys/$DOMAIN/
-        chmod 600 /etc/dkimkeys/$DOMAIN/$DKIM_SELECTOR.private
-        chmod 644 /etc/dkimkeys/$DOMAIN/$DKIM_SELECTOR.txt
+        opendkim-genkey -b "$DKIM_KEY_SIZE" -s "$DKIM_SELECTOR" -d "$DOMAIN" -D "/etc/dkimkeys/$DOMAIN/"
+        chmod 600 "/etc/dkimkeys/$DOMAIN/$DKIM_SELECTOR.private"
+        chmod 644 "/etc/dkimkeys/$DOMAIN/$DKIM_SELECTOR.txt"
         echo "  ✓ DKIM keys generated"
     else
         echo "  ✓ DKIM keys already exist"
@@ -83,12 +83,12 @@ while IFS= read -r DOMAIN; do
     DKIM_SELECTOR=$(yq eval ".domains[] | select(.domain == \"$DOMAIN\") | .dkim-selector" "$CONFIG_FILE" 2>/dev/null | grep -v '^null$' || echo "mail")
     DKIM_SELECTOR=${DKIM_SELECTOR:-mail}
 
-    if [ -f /etc/dkimkeys/$DOMAIN/$DKIM_SELECTOR.txt ]; then
+    if [ -f "/etc/dkimkeys/$DOMAIN/$DKIM_SELECTOR.txt" ]; then
         echo ""
         echo "Domain: $DOMAIN"
         echo "Record name: $DKIM_SELECTOR._domainkey.$DOMAIN"
         echo "Record value:"
-        cat /etc/dkimkeys/$DOMAIN/$DKIM_SELECTOR.txt
+        cat "/etc/dkimkeys/$DOMAIN/$DKIM_SELECTOR.txt"
         echo "---"
     fi
 done <<< "$DOMAINS"

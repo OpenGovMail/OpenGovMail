@@ -146,8 +146,12 @@ run_testssl() {
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
     if [ "$starttls" != "" ]; then
+        # TESTSSL_FLAGS holds several options, so it must be split into words.
+        # shellcheck disable=SC2086
         "$TESTSSL_CMD" --starttls "$starttls" $TESTSSL_FLAGS "$domain:$port" 2>&1 | grep -E "(Testing protocols|SSLv|TLS |Testing vulnerabilities|VULNERABLE|not vulnerable|offered|Grade)" | head -50
     else
+        # TESTSSL_FLAGS holds several options, so it must be split into words.
+        # shellcheck disable=SC2086
         "$TESTSSL_CMD" $TESTSSL_FLAGS "$domain:$port" 2>&1 | grep -E "(Testing protocols|SSLv|TLS |Testing vulnerabilities|VULNERABLE|not vulnerable|offered|Grade)" | head -50
     fi
 
