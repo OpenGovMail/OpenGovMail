@@ -1,0 +1,37 @@
+# A private CA for the capacity campaign's server, so it needs no real domain
+# and no Let's Encrypt. A self-signed issuer makes the CA certificate, and the
+# loadtest-ca ClusterIssuer signs the chart's certificates with it. The load
+# generator verifies the server against the CA certificate, from the
+# loadtest-ca Secret in the cert-manager namespace.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: loadtest-selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: loadtest-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: OpenGovMail load test CA
+  secretName: loadtest-ca
+  duration: 2160h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: loadtest-selfsigned
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: loadtest-ca
+spec:
+  ca:
+    secretName: loadtest-ca

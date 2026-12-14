@@ -56,6 +56,31 @@ def drop_users_without_tasks(environment):
     environment.user_classes = kept
 
 
+def apply_user_counts(environment):
+    """
+    With LOAD_TEST_USER_COUNTS, start exactly that many of each user class and
+    none of the others. --users must then be the sum of the counts.
+    """
+    counts = config.user_counts()
+    if counts is None:
+        return
+    by_name = {uc.__name__: uc for uc in environment.user_classes}
+    unknown = sorted(set(counts) - set(by_name))
+    if unknown:
+        raise config.ConfigError(f"LOAD_TEST_USER_COUNTS names {', '.join(unknown)}, which this test doesn't "
+                                 f"run. It runs {', '.join(sorted(by_name))}.")
+    kept = []
+    for name, uc in by_name.items():
+        if counts.get(name):
+            uc.fixed_count = counts[name]
+            kept.append(uc)
+    environment.user_classes = kept
+    options = environment.parsed_options
+    total = sum(counts.values())
+    if options and options.num_users and options.num_users != total:
+        raise config.ConfigError(f"--users is {options.num_users}, but LOAD_TEST_USER_COUNTS adds up to {total}.")
+
+
 def start_raw_log(environment):
     """Write every request this process makes to its own raw CSV file."""
     raw = RawLog(config.RAW_DIR)
@@ -71,6 +96,7 @@ def check_settings(environment, **_kwargs):
     try:
         config.check()
         drop_users_without_tasks(environment)
+        apply_user_counts(environment)
         # The web UI asks for the host when the test starts, so only check it here
         # when it's already set.
         if environment.host:

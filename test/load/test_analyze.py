@@ -155,6 +155,21 @@ class LevelTest(unittest.TestCase):
         runs[0]["errors"]["operations"], runs[0]["window"]["seconds"], runs[0]["drift"] = 10**6, 900, 0.06
         self.assertEqual(a.analyze_level(runs)["reasons"], ["run 1: throughput drifted 6%"])
 
+    def test_campaign_checks(self):
+        runs = [run_summary(1000) for _ in range(5)]
+        self.assertEqual(a.analyze_level(runs)["not_checked"], list(a.CAMPAIGN_CHECKS))
+        ok = {name: {"ok": True, "detail": "fine"} for name in a.CAMPAIGN_CHECKS}
+        for r in runs:
+            r["checks"] = dict(ok)
+        lv = a.analyze_level(runs)
+        self.assertEqual((lv["not_checked"], lv["verdict"]), ([], "pass"))
+        runs[2]["checks"]["pod restarts"] = {"ok": False, "detail": "raven restarted 1 times"}
+        lv = a.analyze_level(runs)
+        self.assertEqual((lv["verdict"], lv["reasons"]), ("fail", ["run 3: raven restarted 1 times"]))
+        # A check only some runs have isn't judged.
+        del runs[0]["checks"]["Postfix queue growth"]
+        self.assertEqual(a.analyze_level(runs)["not_checked"], ["Postfix queue growth"])
+
     def test_pass_but_too_wide(self):
         # p95 mean 1200, s = 158.1, h = 2.776 * 158.1 / sqrt(5) = 196.3: under 2000, but 16% of the mean
         lv = a.analyze_level([run_summary(v) for v in (1000, 1100, 1200, 1300, 1400)], "mail-flow", 3600)
