@@ -15,7 +15,7 @@ from pathlib import Path
 import config
 import messages
 import smtp_replies as r
-from imap_util import fetched_uids, folder_names, quote
+from imap_util import fetched_uids, folder_names, idle_wait, quote
 from reporting import RAW_COLUMNS, RawLog, Schedule
 from provision_users import UsersFile, new_password
 from seed_mailboxes import SIZE_MIX, average_size, build_message
@@ -98,6 +98,45 @@ class FailureFromExceptionTest(unittest.TestCase):
         with self.assertRaises(r.SMTPFailure) as cm:
             r.expect((421, b"4.4.2 Timeout exceeded"), 221)
         self.assertEqual(cm.exception.error_class, r.TEMPORARY)
+
+
+class IdleWaitTest(unittest.TestCase):
+    def test_quiet_mailbox_outlasts_the_reply_timeout(self):
+        try:
+            import gevent
+        except ImportError:
+            self.skipTest("gevent isn't installed")
+
+        class Sock:
+            timeout = 0.05   # the reply timeout, shorter than the IDLE
+
+            def gettimeout(self):
+                return self.timeout
+
+            def settimeout(self, value):
+                self.timeout = value
+
+        class Mail:
+            sock = Sock()
+            lines = [b"+ idling\r\n"]
+
+            def _new_tag(self):
+                return b"A1"
+
+            def send(self, data):
+                pass
+
+            def readline(self):
+                if self.lines:
+                    return self.lines.pop(0)
+                if self.sock.timeout is not None:
+                    raise socket.timeout("The read operation timed out")
+                gevent.sleep(1)   # a quiet mailbox
+                return b""
+
+        mail = Mail()
+        self.assertEqual(idle_wait(mail, 0.2), (b"A1", 0))
+        self.assertEqual(mail.sock.timeout, 0.05)
 
 
 class MailHostTest(unittest.TestCase):

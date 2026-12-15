@@ -116,15 +116,24 @@ def idle_wait(mail, seconds):
     if not line.startswith(b"+"):
         raise IMAPFailure("rejected" if b" NO " in line else "protocol", f"IDLE {line.decode('utf-8', 'replace')}")
     new = 0
-    with gevent.Timeout(seconds, False):  # leaves the block quietly when the time is up
-        while True:
-            line = mail.readline()
-            if not line:
-                raise IMAPFailure("connection", "the server closed the connection during IDLE")
-            if line.startswith(b"* BYE"):
-                raise IMAPFailure("connection", f"IDLE {line.decode('utf-8', 'replace')}")
-            if line.rstrip().upper().endswith(b" EXISTS"):
-                new += 1
+    # The connection's socket timeout (LOAD_TEST_TIMEOUT) is for replies. A
+    # quiet mailbox sends nothing during IDLE, so lift it while waiting and let
+    # gevent's timer end the wait.
+    sock = mail.sock
+    reply_timeout = sock.gettimeout()
+    sock.settimeout(None)
+    try:
+        with gevent.Timeout(seconds, False):  # leaves the block quietly when the time is up
+            while True:
+                line = mail.readline()
+                if not line:
+                    raise IMAPFailure("connection", "the server closed the connection during IDLE")
+                if line.startswith(b"* BYE"):
+                    raise IMAPFailure("connection", f"IDLE {line.decode('utf-8', 'replace')}")
+                if line.rstrip().upper().endswith(b" EXISTS"):
+                    new += 1
+    finally:
+        sock.settimeout(reply_timeout)
     return tag, new
 
 
