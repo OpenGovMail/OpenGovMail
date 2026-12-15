@@ -33,3 +33,34 @@ unbound:
   enabled: false
 valkey:
   enabled: false
+
+# The chart's default limits are sized for a small install: Raven gets 0.5 CPU
+# and 512Mi and was OOM-killed while the mailboxes were seeded, and ThunderID
+# gets 0.2 CPU. The campaign measures what the server's hardware can do, so it
+# raises the limits of the services in the mail path. The capacity report lists
+# them with the other differences.
+raven:
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: "3"
+      memory: 8Gi
+seaweedfs:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+thunderid:
+  deployment:
+    resources:
+      requests:
+        cpu: 200m
+        memory: 128Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
