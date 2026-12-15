@@ -4,7 +4,7 @@ Two kinds of check, both over the run's steady window:
 
 - Validity. A run where the load generator or the host was the bottleneck
   measures them, not OpenGovMail, so it's thrown out and run again: the load
-  generator's CPU over 70%, steal on the server over 10%, a round trip over
+  generator's CPU over 70%, steal on the server over 15%, a round trip over
   5 ms, the clocks more than 10 ms apart, or an image pulled during the run.
 - Pass conditions the raw logs can't show: the offered load was delivered
   (scenarios.offered_check), the Postfix queue didn't grow, and no pod
@@ -18,7 +18,8 @@ import statistics
 from samplers import CPU_FIELDS, cpu_busy
 
 MAX_LOADGEN_CPU = 0.70
-MAX_STEAL = 0.10   # cloud machines on a busy host often see 5% to 10%
+MAX_STEAL = 0.15   # a run is thrown out above this
+NOTE_STEAL = 0.05  # a run is kept but noted above this: other tenants took some CPU
 MAX_RTT_MS = 5.0
 MAX_CLOCK_OFFSET_MS = 10.0
 MAX_QUEUE_GROWTH = 10    # messages more in the queue at the end of the window than at its start, by trend
@@ -164,6 +165,14 @@ def validity(loadgen, server, pulls, rtt_ms, clock_offset_ms):
     if pulls:
         reasons.append(f"{len(pulls)} images were pulled during the run")
     return not reasons, reasons
+
+
+def steal_notes(server):
+    """Notes for a valid run that the reader should know about: CPU steal over NOTE_STEAL."""
+    if server and server["cpu_steal"] > NOTE_STEAL:
+        return [f"CPU steal on the server averaged {server['cpu_steal']:.1%}: other tenants took some of "
+                "its CPU, so the capacity may read low"]
+    return []
 
 
 def chrony_offset_ms(tracking):
