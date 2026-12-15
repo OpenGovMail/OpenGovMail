@@ -99,6 +99,18 @@ class ScenarioTest(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("OUTBOUND send reached 95.8%", result["detail"])
 
+    def test_offered_check_chance_variation(self):
+        # The trial at 3000 messages an hour: 12 inbound senders offer 125 in
+        # 300 s, and 121 is 1.6 standard deviations of chance short.
+        p = scenarios.plan("mail-flow", 3000).as_dict()
+        self.assertEqual(p["senders"]["INBOUND session"], 12)
+        ops = {name: {"count": round(per_hour / 12), "failures": 0} for name, per_hour in p["offered_per_hour"].items()}
+        ops["INBOUND session"]["count"] = 121
+        summary = {"window": {"seconds": 300}, "operations": ops}
+        self.assertTrue(scenarios.offered_check(p, summary)["ok"])
+        ops["INBOUND session"]["count"] = 119   # more than 3 standard deviations (5.2) short
+        self.assertFalse(scenarios.offered_check(p, summary)["ok"])
+
 
 class UserCountsTest(unittest.TestCase):
     def test_parse(self):
@@ -239,7 +251,7 @@ class ChecksTest(unittest.TestCase):
     def test_validity(self):
         good = {"cpu_busy": 0.4, "cpu_steal": 0.01}
         self.assertEqual(checks.validity(good, good, [], 0.8, 1.0), (True, []))
-        valid, reasons = checks.validity({"cpu_busy": 0.75, "cpu_steal": 0}, {"cpu_busy": 0.9, "cpu_steal": 0.06},
+        valid, reasons = checks.validity({"cpu_busy": 0.75, "cpu_steal": 0}, {"cpu_busy": 0.9, "cpu_steal": 0.11},
                                          [{"pod": "x"}], 6.0, 12.0)
         self.assertFalse(valid)
         self.assertEqual(len(reasons), 5)
