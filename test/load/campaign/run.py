@@ -55,6 +55,7 @@ TIMINGS = {
 }
 DRAIN = 90           # after the window: LOAD_TEST_LOSS_SECONDS (60) and a margin
 READY_TIMEOUT = 600  # seconds to wait for the server after a reset
+BOUNCE_MARGIN = 30   # seconds after the window in which a bounce can still be for a message sent in it
 MAX_ATTEMPTS = 3     # invalid attempts at one run before the campaign stops
 REMOTE_STATE = "/var/lib/opengovmail-loadtest"
 
@@ -271,6 +272,8 @@ def execute(cfg, scenario, kind, load, run_dir):
     meta["started"], meta["ended"], meta["locust_exit"] = t0, time.time(), code
     server.fetch(remote_dir, run_dir / "server")
     pulls = server.server_py(f"events {t0:.0f}")
+    bounces = server.server_py(f"bounces {t0:.0f}", timeout=300)
+    (run_dir / "server" / "raven-bounces.json").write_text(json.dumps(bounces, indent=2) + "\n")
 
     raw = sorted((run_dir / "raw").glob("*.csv"))
     if code not in (0, 1) or not raw:
@@ -296,6 +299,11 @@ def execute(cfg, scenario, kind, load, run_dir):
     if restarts is not None:
         summary["checks"]["pod restarts"] = restarts
     summary["validity"] = {"valid": valid, "reasons": reasons, "notes": checks.steal_notes(node)}
+    # A message Raven refused for good through one of its known defects is lost
+    # to Raven, not to load. It's reported, but doesn't fail the level.
+    refused = [b for b in bounces if start <= b["time"] <= end + BOUNCE_MARGIN]
+    summary["raven_bounces"] = refused
+    summary["lost_explained"] = min(summary["lost"], sum(1 for b in refused if b["defect"]))
     summary["resources"] = {"loadgen": loadgen, "server": node,
                             "pods": checks.pod_summary(checks.read_csv(run_dir / "server" / "pods.csv"), start, end),
                             "postfix_queue": queue, "image_pulls": pulls}
