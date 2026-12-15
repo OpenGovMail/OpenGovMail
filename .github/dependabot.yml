@@ -1,6 +1,7 @@
-# Weekly version updates for the workflows, the image base images and the
-# chart's remote dependencies. Minor and patch updates come grouped, one pull
-# request per ecosystem. Major updates come one by one, because they can break.
+# Weekly version updates for the workflows, the image base images, the
+# chart's remote dependencies and the documentation website's npm packages.
+# Minor and patch updates come grouped, one pull request per ecosystem. Major
+# updates come one by one, because they can break.
 # Security updates are turned on in the repository settings and don't wait for
 # the schedule or the cooldown.
 version: 2
@@ -52,4 +53,19 @@ updates:
       include: scope
     groups:
       charts:
+        update-types: [minor, patch]
+
+  # The npm packages of the documentation website in website/.
+  - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      website:
         update-types: [minor, patch]

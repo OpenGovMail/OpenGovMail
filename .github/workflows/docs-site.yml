@@ -1,7 +1,7 @@
 name: Docs site
 
-# Builds the documentation website from docs/ with MkDocs (settings in mkdocs.yml).
-# A pull request only builds it, so a broken link or anchor fails the check. A push
+# Builds the documentation website from docs/ with Docusaurus (the site is in website/).
+# A pull request only builds it, so a link to a missing page fails the check. A push
 # to main builds it and publishes it to GitHub Pages, so the site follows every page
 # that is added, changed or removed.
 on:
@@ -9,14 +9,12 @@ on:
     branches: [ main ]
     paths:
       - 'docs/**'
-      - 'mkdocs.yml'
-      - 'mkdocs/**'
+      - 'website/**'
       - '.github/workflows/docs-site.yml'
   pull_request:
     paths:
       - 'docs/**'
-      - 'mkdocs.yml'
-      - 'mkdocs/**'
+      - 'website/**'
       - '.github/workflows/docs-site.yml'
   workflow_dispatch:
 
@@ -32,29 +30,35 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          python-version: '3.13'
+          node-version: '24'
+          # No dependency cache: this workflow publishes, so it installs fresh each time.
+          package-manager-cache: false
 
-      - name: Install MkDocs
-        run: pip install -r mkdocs/requirements.txt
+      # Installs the exact versions in package-lock.json, without running install scripts.
+      - name: Install Docusaurus
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
-      # --strict turns every warning, such as a link to a missing page or heading, into a failure.
+      # A link to a page that doesn't exist fails the build (onBrokenLinks in docusaurus.config.js).
       - name: Build the site
-        run: mkdocs build --strict
+        run: npm run build
 
       - name: Upload the site
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: site
+          path: website/build
 
   deploy:
     name: Publish

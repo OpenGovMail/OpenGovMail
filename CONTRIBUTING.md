@@ -14,6 +14,7 @@ OpenGovMail is a self-hosted email and collaboration platform, installed with on
 | `services/smtp/`, `services/dkim/` | Dockerfiles for the Postfix and OpenDKIM images |
 | `infra/` | Cluster setup applied once, such as the certificate issuers |
 | `docs/` | Documentation |
+| `website/` | The documentation website, built from `docs/` with Docusaurus |
 
 Raven, the mail store, lives in its own repository, [OpenGovMail/raven](https://github.com/OpenGovMail/raven).
 
@@ -74,6 +75,16 @@ vale .
 ```
 
 The settings are in `.markdownlint-cli2.yaml`, `lychee.toml` and `.vale.ini`.
+
+The documentation website is built from `docs/` with [Docusaurus](https://docusaurus.io/), and published to GitHub Pages when a change to `docs/` or `website/` merges. A page that you add to `docs/` shows up on the site without other changes. To preview the site, install [Node.js](https://nodejs.org/) 20 or later and run:
+
+```bash
+cd website
+npm ci
+npm start
+```
+
+The site opens at `http://localhost:3000/OpenGovMail/` and reloads when you save a page. `npm run build` builds it the way CI does, and fails on a link to a page that doesn't exist.
 
 ## Contribution workflow
 
@@ -204,7 +215,7 @@ To report a vulnerability in OpenGovMail's own code, follow [SECURITY.md](SECURI
 
 ### Dependency updates
 
-Every Monday, Dependabot opens pull requests that update the GitHub Actions in the workflows, the base images of the Dockerfiles under `services/`, and the Nextcloud and ThunderID charts. Minor and patch updates come grouped, one pull request for each kind. Major updates come one at a time. Dependabot waits a week after a release before it proposes it. Security updates come when a fix is published.
+Every Monday, Dependabot opens pull requests that update the GitHub Actions in the workflows, the base images of the Dockerfiles under `services/`, the Nextcloud and ThunderID charts, and the npm packages of the documentation website. Minor and patch updates come grouped, one pull request for each kind. Major updates come one at a time. Dependabot waits a week after a release before it proposes it. Security updates come when a fix is published.
 
 Review a Dependabot pull request like any other. Check that CI passes and read the release notes, especially for a major update or a chart update.
 
