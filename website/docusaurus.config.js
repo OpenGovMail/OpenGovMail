@@ -8,6 +8,7 @@
 const path = require('path');
 const {themes: prismThemes} = require('prism-react-renderer');
 const remarkGithubLinks = require('./src/plugins/remark-github-links');
+const remarkComponents = require('./src/plugins/remark-components');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DOCS_DIR = path.join(REPO_ROOT, 'docs');
@@ -98,7 +99,8 @@ module.exports = {
           editUrl: ({docPath}) => `${REPO_URL}/edit/main/docs/${docPath}`,
           // Links from docs/ to files outside it, such as ../CONTRIBUTING.md, point to
           // the file on GitHub. This runs before Docusaurus resolves links.
-          beforeDefaultRemarkPlugins: [[remarkGithubLinks, {repoRoot: REPO_ROOT}]],
+          // Parts of a page marked for the website show as interactive components.
+          beforeDefaultRemarkPlugins: [[remarkGithubLinks, {repoRoot: REPO_ROOT}], remarkComponents],
           async sidebarItemsGenerator({defaultSidebarItemsGenerator, ...args}) {
             return arrange(await defaultSidebarItemsGenerator(args), true);
           },

@@ -11,9 +11,10 @@ config:
   # The same heading may appear under different parents, such as "Steps".
   MD024:
     siblings_only: true
-  # HTML that GitHub renders and the docs use.
+  # HTML that GitHub renders and the docs use. A <div data-website="..."> marks a part
+  # that the website shows as an interactive component (website/src/plugins/remark-components.js).
   MD033:
-    allowed_elements: [br, table, tr, td, th, details, summary, img, a, p, picture, source, sup, kbd]
+    allowed_elements: [br, table, tr, td, th, details, summary, img, a, p, picture, source, sup, kbd, div]
 
 ignores:
   # Built from release notes and pull request titles.
