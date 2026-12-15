@@ -23,10 +23,11 @@ MAX_RTT_MS = 5.0
 MAX_CLOCK_OFFSET_MS = 10.0
 MAX_QUEUE_GROWTH = 10    # messages more in the queue at the end of the window than at its start, by trend
 MIN_SAMPLES = 3
+TEXT_COLUMNS = {"namespace", "pod", "container"}   # a container ID such as 182603e27500 parses as a number
 
 
 def read_csv(path):
-    """Rows of a sampler's CSV file, with numbers as floats; [] if it doesn't exist."""
+    """Rows of a sampler's CSV file, with numbers as floats except in TEXT_COLUMNS; [] if it doesn't exist."""
     if not os.path.exists(path):
         return []
     rows = []
@@ -34,6 +35,9 @@ def read_csv(path):
         for row in csv.DictReader(f):
             out = {}
             for k, v in row.items():
+                if k in TEXT_COLUMNS:
+                    out[k] = v
+                    continue
                 try:
                     out[k] = float(v)
                 except (TypeError, ValueError):
