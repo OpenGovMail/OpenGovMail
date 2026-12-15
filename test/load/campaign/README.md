@@ -177,11 +177,12 @@ A run is **invalid**, and runs again, if something other than OpenGovMail limite
 | Invalid when | Why |
 |---|---|
 | The load generator's CPU averages over 70% | The load generator was the bottleneck |
-| CPU steal on the server averages over 15% | Other tenants on the host took the CPU. A run with over 5% is kept, with a note in its `run.json`, and each level's `level.json` lists its runs' steal |
 | The round trip is over 5 ms | The network adds to every time |
 | The clocks may be more than 10 ms apart, from `chronyc tracking` on both machines | Samples from the two machines don't line up |
 | An image was pulled during the run | The pull used the network and the disk |
 | A sampler recorded nothing | The run can't be checked |
+
+CPU steal doesn't make a run invalid. On a VPS whose host caps its CPU, steal rises with the load, and that cap is part of what the server can handle. A run with over 5% steal gets a note in its `run.json`, and each level's `level.json` lists its runs' steal, so the report can say how much of the CPU the host held back.
 
 A valid run can still **fail the load**. Besides the checks in [Analyze the runs](../README.md#analyze-the-runs), the campaign adds three that the raw logs can't show:
 
