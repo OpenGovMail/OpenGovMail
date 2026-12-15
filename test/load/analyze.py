@@ -37,7 +37,8 @@ MAX_ERROR_RATE = 0.01    # errors, including rate limits, under 1%
 MAX_LATE_SHARE = 0.005   # under 0.5% of requests start late
 LATE_MS = 1000           # a request that starts more than this late is late
 MAX_DRIFT = 0.05         # throughput changes under 5% across the window
-MAX_P95_TREND = 0.20     # p95 changes under 20% between the window's halves
+MAX_P95_TREND = 0.20     # p95 changes under 20% between the window's halves...
+TREND_TARGET_SHARE = 0.5  # ...or the second half's p95 stays under half the target: chance rises far below it don't count
 MIN_TREND_COUNT = 100    # successful requests needed in each half to judge the trend
 MIN_RUNS, MAX_RUNS = 5, 10
 PRECISION = 0.10         # the stopping rule: each interval within 10% of its mean
@@ -277,7 +278,7 @@ def analyze_run(rows, skip=300.0, duration=900.0, start=None):
     mean_rate = sum(per_minute) / minutes
     drift = abs(slope(per_minute)) * (minutes - 1) / mean_rate if mean_rate and minutes > 1 else 0.0
 
-    trends = {}
+    trends, halves = {}, {}
     half = begin + seconds / 2
     for key, slo in SLOS.items():
         rs = [r for pair in slo["requests"] for r in by_op.get(pair, []) if r["ok"]]
@@ -285,9 +286,10 @@ def analyze_run(rows, skip=300.0, duration=900.0, start=None):
         second_half = [r["ms"] for r in rs if r["started"] >= half]
         if min(len(first_half), len(second_half)) < MIN_TREND_COUNT:
             continue  # the p95 of a few requests is noise
-        a = percentile(first_half, 95)
+        a, b = percentile(first_half, 95), percentile(second_half, 95)
+        halves[key] = {"first_ms": a, "second_ms": b}
         if a:
-            trends[key] = (percentile(second_half, 95) - a) / a
+            trends[key] = (b - a) / a
 
     # Warm-up check on all rows from the start of the run, by 10 s throughput.
     buckets = defaultdict(int)
@@ -308,6 +310,7 @@ def analyze_run(rows, skip=300.0, duration=900.0, start=None):
                  "threshold_ms": LATE_MS},
         "drift": drift,
         "p95_trend": trends,
+        "p95_halves": halves,
         "warmup_mser5_seconds": mser5(series) * 10,
     }
 
@@ -371,7 +374,8 @@ def analyze_level(runs, scenario=None, load=None, unit=None):
         if r["drift"] >= MAX_DRIFT:
             reasons.append(f"run {r_i}: throughput drifted {r['drift']:.0%}")
         for key, trend in r["p95_trend"].items():
-            if trend >= MAX_P95_TREND:
+            second = r.get("p95_halves", {}).get(key, {}).get("second_ms")
+            if trend >= MAX_P95_TREND and (second is None or second > TREND_TARGET_SHARE * SLOS[key]["target_ms"]):
                 reasons.append(f"run {r_i}: {key} p95 rose {trend:.0%} across the window")
 
     n = len(runs)
