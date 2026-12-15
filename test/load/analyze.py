@@ -369,8 +369,12 @@ def analyze_level(runs, scenario=None, load=None, unit=None):
         reasons.append(f"the error rate's 95% interval reaches {MAX_ERROR_RATE:.0%}")
 
     lost = sum(r["lost"] for r in runs)
-    if lost:
-        reasons.append(f"{lost} messages were lost")
+    # Lost messages the campaign traced to a known server defect, such as
+    # Raven refusing mail for good (OpenGovMail/raven#356). They're reported,
+    # not counted against the load.
+    explained = sum(min(r["lost"], r.get("lost_explained", 0)) for r in runs)
+    if lost > explained:
+        reasons.append(f"{lost - explained} messages were lost")
     for r_i, r in enumerate(runs, 1):
         if r["late"]["share"] >= MAX_LATE_SHARE:
             reasons.append(f"run {r_i}: {r['late']['share']:.1%} of requests started late")
@@ -401,7 +405,7 @@ def analyze_level(runs, scenario=None, load=None, unit=None):
         stopping = "enough"
     return {
         "scenario": scenario, "load": load, "unit": unit, "runs": n,
-        "metrics": metrics, "errors": errors, "lost": lost,
+        "metrics": metrics, "errors": errors, "lost": lost, "lost_explained": explained,
         "verdict": "fail" if reasons else "pass",
         "reasons": reasons,
         "stopping": stopping,
@@ -447,8 +451,10 @@ def table(levels):
         errs = [lv["errors"] for lv in best.values()]
         worst = max(errs, key=lambda e: e["high"])
         lost = sum(lv["lost"] for lv in best.values())
+        explained = sum(lv.get("lost_explained", 0) for lv in best.values())
+        known = f", {explained} of them to a known server defect" if explained else ""
         lines.append(f"| Errors and loss | | {worst['rate']:.2%} (CI {worst['low']:.2%} to {worst['high']:.2%}), "
-                     f"{lost} lost |")
+                     f"{lost} lost{known} |")
     return "\n".join(lines)
 
 

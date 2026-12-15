@@ -192,6 +192,8 @@ A valid run can still **fail the load**. Besides the checks in [Analyze the runs
 | Postfix queue growth | The queue's trend rises by more than 10 messages across the window |
 | Pod restarts | A container restarted, or a pod started or stopped, during the run |
 
+A lost message fails the load, unless the campaign traces it to a known defect in Raven. Raven v0.9.1 sometimes refuses a delivery for good with `550 5.3.0` when two deliveries to one mailbox race, or when its database is locked, so Postfix bounces mail a retry would deliver ([OpenGovMail/raven#356](https://github.com/OpenGovMail/raven/issues/356), [#357](https://github.com/OpenGovMail/raven/issues/357)). That happens at random, whatever the load, so it would fail every level. After each run, the campaign reads Postfix's mail log for those bounces, keeps them in `server/raven-bounces.json` and the run's `raven_bounces`, and counts up to that many of the run's lost messages as explained. Each level's `level.json` gives `lost` and `lost_explained`, and the report gives both. Any lost message they don't explain still fails the load.
+
 ## Results
 
 Each run has its own folder, `results/campaign/<scenario>/<stage>-<load>/run-NN`, with:

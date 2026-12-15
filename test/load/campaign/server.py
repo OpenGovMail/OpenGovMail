@@ -9,6 +9,7 @@ Run as root on the server, from this folder. run.py calls it over SSH.
   samplers start DIR      start the node, pod and Postfix queue samplers, writing to DIR
   samplers stop DIR       stop them
   events SINCE            image pulls since a Unix time, as JSON
+  bounces SINCE           messages Raven refused for good since a Unix time, as JSON
 
 A snapshot is taken once, after the test users are created and their
 mailboxes seeded. Each run then starts from a reset: the same data, an empty
@@ -21,6 +22,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import shutil
 import signal
 import subprocess
@@ -284,6 +286,49 @@ def image_pulls(events_json, since):
     return out
 
 
+# ---------------------------------------------------------------- Raven bounces
+
+# Errors from Raven's own defects that it answers with a permanent 5xx, so
+# Postfix bounces mail that a retry would deliver (OpenGovMail/raven#356, #357).
+RAVEN_DEFECTS = ("UNIQUE constraint failed", "database is locked", "mailbox already exists")
+_BOUNCE = re.compile(r"^(\w{3} +\d+ \d\d:\d\d:\d\d) \S+ postfix/lmtp\[\d+\]: \w+: to=<([^>]*)>, "
+                     r"relay=[^,]*raven[^,]*,.* status=bounced \((.*)\)$")
+
+
+def raven_bounces(log_text, since, year):
+    """
+    Messages Raven refused with a permanent error at or after since, from
+    Postfix's mail log. Postfix leaves the year out, so year fills it in. Its
+    times are UTC, as in the container. defect is the matching RAVEN_DEFECTS
+    entry, or None for any other refusal.
+    """
+    from datetime import datetime, timezone
+    out = []
+    for line in log_text.splitlines():
+        m = _BOUNCE.match(line)
+        if not m:
+            continue
+        stamp = " ".join(m.group(1).split())
+        t = datetime.strptime(f"{year} {stamp}", "%Y %b %d %H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
+        if t < since:
+            continue
+        reply = m.group(3)
+        out.append({"time": t, "recipient": m.group(2), "reply": reply,
+                    "defect": next((d for d in RAVEN_DEFECTS if d in reply), None)})
+    return out
+
+
+def bounces(namespace, since):
+    from datetime import datetime, timezone
+    pod = sh(["kubectl", "-n", namespace, "get", "pod", "-l", "app.kubernetes.io/name=postfix",
+              "--field-selector=status.phase=Running", "-o", "jsonpath={.items[0].metadata.name}"]).strip()
+    if not pod:
+        raise ServerError(f"No running Postfix pod in namespace {namespace}")
+    text = sh(["kubectl", "-n", namespace, "exec", pod, "-c", "postfix", "--", "sh", "-c",
+               'grep -F "status=bounced" "$(postconf -h maillog_file)" || true'], timeout=300)
+    return raven_bounces(text, since, datetime.fromtimestamp(since, timezone.utc).year)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("-n", "--namespace", default="opengovmail")
@@ -295,6 +340,8 @@ def main(argv=None):
     p.add_argument("action", choices=["start", "stop"])
     p.add_argument("dir")
     p = sub.add_parser("events")
+    p.add_argument("since", type=float)
+    p = sub.add_parser("bounces")
     p.add_argument("since", type=float)
     args = parser.parse_args(argv)
 
@@ -311,6 +358,8 @@ def main(argv=None):
         elif args.command == "samplers":
             result = (samplers_start(args.namespace, args.dir) if args.action == "start"
                       else samplers_stop(args.dir))
+        elif args.command == "bounces":
+            result = bounces(args.namespace, args.since)
         else:
             result = image_pulls(kubectl_json("get", "events", "-A"), args.since)
     except (ServerError, OSError, ValueError) as e:

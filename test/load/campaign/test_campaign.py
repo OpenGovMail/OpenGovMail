@@ -280,6 +280,23 @@ class ServerTest(unittest.TestCase):
         since = 1797242400.0   # 2026-12-14T10:00:00Z
         self.assertEqual([p["pod"] for p in server.image_pulls(events, since)], ["raven-0"])
 
+    def test_raven_bounces(self):
+        log = (
+            "Dec 15 17:37:01 mail postfix/lmtp[4897]: 84CD32E02B2: to=<a@example.com>, relay=raven[12.34.56.78]:24, "
+            "delay=1.4, dsn=5.3.0, status=bounced (host raven[12.34.56.78] said: 550 5.3.0 Delivery failed for "
+            "<a@example.com>: failed to add message to mailbox: UNIQUE constraint failed: message_mailbox.mailbox_id, "
+            "message_mailbox.uid (in reply to end of DATA command))\n"
+            "Dec 15 17:37:02 mail postfix/lmtp[4898]: 94CD32E02B2: to=<b@example.com>, relay=raven[12.34.56.78]:24, "
+            "dsn=5.1.1, status=bounced (host raven[12.34.56.78] said: 550 5.1.1 No such user)\n"
+            "Dec  5 17:37:03 mail postfix/smtp[4899]: A4CD32E02B2: to=<c@example.net>, relay=none, status=bounced (x)\n"
+            "Dec 15 17:00:00 mail postfix/lmtp[4890]: B4CD32E02B2: to=<d@example.com>, relay=raven[12.34.56.78]:24, "
+            "status=bounced (host raven said: 550 5.3.0 database is locked)\n")
+        since = 1797356000.0  # 2026-12-15 17:33:20 UTC
+        found = server.raven_bounces(log, since, 2026)
+        self.assertEqual([(b["recipient"], b["defect"]) for b in found],
+                         [("a@example.com", "UNIQUE constraint failed"), ("b@example.com", None)])
+        self.assertEqual(found[0]["time"], 1797356221.0)
+
     def test_cpu_model(self):
         self.assertEqual(server.cpu_model("processor : 0\nmodel name\t: AMD EPYC 7543P\n"), "AMD EPYC 7543P")
 
@@ -304,6 +321,19 @@ def summary(p95=1000.0, valid=True, ok=True):
             "errors": {"failures": 0, "operations": 10000, "rate": 0.0}, "lost": 0, "late": {"share": 0.0},
             "drift": 0.0, "p95_trend": {}, "validity": {"valid": valid, "reasons": [] if valid else ["steal"]},
             "checks": {name: {"ok": ok, "detail": "x"} for name in analyze.CAMPAIGN_CHECKS}}
+
+
+class LostTest(unittest.TestCase):
+    def test_only_unexplained_losses_fail(self):
+        runs = [summary() for _ in range(5)]
+        runs[1]["lost"], runs[1]["lost_explained"] = 1, 1
+        lv = analyze.analyze_level(runs, "mail-flow", 1000)
+        self.assertEqual((lv["verdict"], lv["lost"], lv["lost_explained"]), ("pass", 1, 1))
+        runs[3]["lost"] = 2  # no explanation
+        runs[1]["lost_explained"] = 3  # more bounces than losses explain only the losses
+        lv = analyze.analyze_level(runs, "mail-flow", 1000)
+        self.assertEqual(lv["reasons"], ["2 messages were lost"])
+        self.assertEqual(lv["lost_explained"], 1)
 
 
 class FakeExecute:
