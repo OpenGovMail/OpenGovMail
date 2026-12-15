@@ -388,7 +388,7 @@ def add_common(parser):
     g.add_argument("--ca-file", type=Path, default=LOAD / "test_data" / "ca.pem")
     g.add_argument("--users-file", type=Path, default=LOAD / "test_data" / "users.csv")
     g.add_argument("--sink-log", type=Path, default=Path(REMOTE_STATE) / "sink" / "arrivals.csv")
-    g.add_argument("--out", type=Path, default=LOAD / "results" / "campaign", help="where results go")
+    g.add_argument("--out", type=lambda p: Path(p).resolve(), default=LOAD / "results" / "campaign", help="where results go")
     g.add_argument("--no-reset", action="store_true", help="don't reset the server before each run")
     g.add_argument("--dry-run", action="store_true", help="print what would run, and run nothing")
 
