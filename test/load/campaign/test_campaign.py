@@ -251,11 +251,15 @@ class ChecksTest(unittest.TestCase):
     def test_validity(self):
         good = {"cpu_busy": 0.4, "cpu_steal": 0.01}
         self.assertEqual(checks.validity(good, good, [], 0.8, 1.0), (True, []))
-        valid, reasons = checks.validity({"cpu_busy": 0.75, "cpu_steal": 0}, {"cpu_busy": 0.9, "cpu_steal": 0.11},
+        valid, reasons = checks.validity({"cpu_busy": 0.75, "cpu_steal": 0}, {"cpu_busy": 0.9, "cpu_steal": 0.16},
                                          [{"pod": "x"}], 6.0, 12.0)
         self.assertFalse(valid)
         self.assertEqual(len(reasons), 5)
         self.assertEqual(checks.validity(good, good, [], 0.8, None), (True, []))   # clocks not measured
+        noisy = {"cpu_busy": 0.4, "cpu_steal": 0.11}
+        self.assertEqual(checks.validity(good, noisy, [], 0.8, 1.0), (True, []))
+        self.assertIn("11.0%", checks.steal_notes(noisy)[0])
+        self.assertEqual(checks.steal_notes(good), [])
         self.assertFalse(checks.validity(None, good, [], None, None)[0])
 
     def test_chrony(self):

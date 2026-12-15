@@ -177,7 +177,7 @@ A run is **invalid**, and runs again, if something other than OpenGovMail limite
 | Invalid when | Why |
 |---|---|
 | The load generator's CPU averages over 70% | The load generator was the bottleneck |
-| CPU steal on the server averages over 10% | Other tenants on the host took the CPU |
+| CPU steal on the server averages over 15% | Other tenants on the host took the CPU. A run with over 5% is kept, with a note in its `run.json`, and each level's `level.json` lists its runs' steal |
 | The round trip is over 5 ms | The network adds to every time |
 | The clocks may be more than 10 ms apart, from `chronyc tracking` on both machines | Samples from the two machines don't line up |
 | An image was pulled during the run | The pull used the network and the disk |

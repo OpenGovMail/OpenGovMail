@@ -295,7 +295,7 @@ def execute(cfg, scenario, kind, load, run_dir):
         summary["checks"]["Postfix queue growth"] = {"ok": queue["ok"], "detail": queue["detail"]}
     if restarts is not None:
         summary["checks"]["pod restarts"] = restarts
-    summary["validity"] = {"valid": valid, "reasons": reasons}
+    summary["validity"] = {"valid": valid, "reasons": reasons, "notes": checks.steal_notes(node)}
     summary["resources"] = {"loadgen": loadgen, "server": node,
                             "pods": checks.pod_summary(checks.read_csv(run_dir / "server" / "pods.csv"), start, end),
                             "postfix_queue": queue, "image_pulls": pulls}
@@ -351,6 +351,7 @@ class Runner:
     def _level(self, scenario, kind, load, summaries):
         lv = analyze.analyze_level(summaries, scenario, load, analyze.SCENARIOS[scenario]["unit"])
         lv["kind"] = kind
+        lv["server_steal"] = [((s.get("resources") or {}).get("server") or {}).get("cpu_steal") for s in summaries]
         path = self.level_dir(scenario, kind, load) / "level.json"
         path.write_text(json.dumps(lv, indent=2, sort_keys=True) + "\n")
         log(f"{scenario} {kind} at {fmt_load(load)}: {lv['verdict']} after {lv['runs']} runs"
