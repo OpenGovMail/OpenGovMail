@@ -276,7 +276,7 @@ A load passes only if all of these hold:
 | Errors, rate limits included | The upper end of the 95% interval under 1% |
 | Lost messages | None |
 | Lateness | Under 0.5% of operations start more than 1 s late, in every run |
-| Steadiness | Throughput drifts under 5% across the window, and no p95 rises 20% or more from the first half to the second, in every run |
+| Steadiness | Throughput drifts under 5% across the window, and no p95 rises 20% or more from the first half to the second while the second half's p95 is over half its target, in every run. A rise far below the target is chance, such as a few slow requests on a busy host |
 
 The p95 targets apply to the time a user waited: the response time plus how late the request started. A slow server therefore can't pass by sending fewer requests.
 

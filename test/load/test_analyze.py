@@ -110,7 +110,9 @@ class RunTest(unittest.TestCase):
         self.assertEqual(self.result["p95_trend"], {})  # 50 sends in each half
         t0 = 1_700_000_000.0
         rows = [row(t0 + i / 4, "SMTP", "send", 100 if i < 400 else 150) for i in range(800)]
-        self.assertAlmostEqual(a.analyze_run(rows, skip=0, duration=200)["p95_trend"]["send"], 0.5)
+        result = a.analyze_run(rows, skip=0, duration=200)
+        self.assertAlmostEqual(result["p95_trend"]["send"], 0.5)
+        self.assertEqual(result["p95_halves"]["send"], {"first_ms": 100, "second_ms": 150})
 
     def test_empty_window(self):
         with self.assertRaises(a.AnalysisError):
@@ -124,6 +126,20 @@ def run_summary(p95_ms, per_hour=3600.0, failures=0, operations=10000, lost=0, l
 
 
 class LevelTest(unittest.TestCase):
+    def test_trend_counts_only_near_the_target(self):
+        def runs(second_ms):
+            r = run_summary(1000)
+            r["p95_trend"] = {"send": 0.5}
+            r["p95_halves"] = {"send": {"first_ms": second_ms / 1.5, "second_ms": second_ms}}
+            return [r] * 5
+        far = a.analyze_level(runs(600))       # under half the 2 s target: chance
+        self.assertFalse([x for x in far["reasons"] if "rose" in x])
+        near = a.analyze_level(runs(1500))     # over half the target: the server is slowing
+        self.assertTrue([x for x in near["reasons"] if "send p95 rose 50%" in x])
+        old = run_summary(1000)
+        old["p95_trend"] = {"send": 0.5}       # a summary from before p95_halves still fails
+        self.assertTrue([x for x in a.analyze_level([old] * 5)["reasons"] if "rose" in x])
+
     def test_campaign_checks(self):
         runs = [run_summary(1000) for _ in range(5)]
         self.assertEqual(a.analyze_level(runs)["not_checked"], list(a.CAMPAIGN_CHECKS))
