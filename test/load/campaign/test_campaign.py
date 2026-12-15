@@ -204,6 +204,17 @@ class ChecksTest(unittest.TestCase):
         [s] = checks.pod_summary(rows, 0.0, 10.0)
         self.assertEqual((s["cpu_cores"], s["throttled_share"], s["memory_max_bytes"]), (0.5, 0.3, 9.0))
 
+    def test_container_ids_stay_text(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "pods.csv")
+            with open(path, "w") as f:
+                f.write("time,namespace,pod,container,usage_usec,nr_periods,nr_throttled,throttled_usec,memory_bytes\n")
+                for t in (0, 10):
+                    f.write(f"{t},ns,p,182603e27500,{t}000000,0,0,0,1\n{t},ns,p,raven,{t}000000,0,0,0,1\n{t},ns,p,,0,0,0,0,1\n")
+            rows = checks.read_csv(path)
+            self.assertEqual(rows[0]["container"], "182603e27500")
+            self.assertEqual([s["container"] for s in checks.pod_summary(rows, 0.0, 10.0)][:2], ["182603e27500", "raven"])
+
     def test_queue(self):
         flat = [{"time": float(t), "incoming": 0.0, "active": float(t % 3), "deferred": 0.0, "hold": 0.0}
                 for t in range(0, 300, 5)]
