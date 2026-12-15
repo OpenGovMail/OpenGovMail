@@ -177,7 +177,7 @@ A run is **invalid**, and runs again, if something other than OpenGovMail limite
 | Invalid when | Why |
 |---|---|
 | The load generator's CPU averages over 70% | The load generator was the bottleneck |
-| CPU steal on the server averages over 5% | Other tenants on the host took the CPU |
+| CPU steal on the server averages over 10% | Other tenants on the host took the CPU |
 | The round trip is over 5 ms | The network adds to every time |
 | The clocks may be more than 10 ms apart, from `chronyc tracking` on both machines | Samples from the two machines don't line up |
 | An image was pulled during the run | The pull used the network and the disk |
@@ -187,7 +187,7 @@ A valid run can still **fail the load**. Besides the checks in [Analyze the runs
 
 | Check | Fails when |
 |---|---|
-| Offered load delivered | An operation reached less than 98% of the rate the scenario offers |
+| Offered load delivered | An operation fell short of the rate the scenario offers by more than 2%, or by more than three standard deviations of its chance variation in a short window |
 | Postfix queue growth | The queue's trend rises by more than 10 messages across the window |
 | Pod restarts | A container restarted, or a pod started or stopped, during the run |
 

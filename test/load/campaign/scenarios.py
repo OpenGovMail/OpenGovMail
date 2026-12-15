@@ -59,6 +59,7 @@ class Plan:
         self.users = {}      # user class: count
         self.env = {}        # environment variables for Locust
         self.offered = {}    # "TYPE name": operations per hour the run should reach
+        self.senders = {}    # "TYPE name": users that send it on a fixed schedule
         self.tags = None     # --tags, or None for every user class in self.users
 
     def add_sender(self, cls, per_hour):
@@ -69,6 +70,7 @@ class Plan:
         self.users[cls] = count
         self.env[INTERVAL_ENV[cls]] = f"{count * 3600 / per_hour:.6g}"
         self.offered[OPERATION[cls]] = self.offered.get(OPERATION[cls], 0) + per_hour
+        self.senders[OPERATION[cls]] = self.senders.get(OPERATION[cls], 0) + count
 
     def add_readers(self, count):
         self.users["IMAPReader"] = count
@@ -92,7 +94,8 @@ class Plan:
 
     def as_dict(self):
         return {"scenario": self.scenario, "load": self.load, "users": dict(self.users),
-                "env": self.locust_env(), "offered_per_hour": dict(self.offered)}
+                "env": self.locust_env(), "offered_per_hour": dict(self.offered),
+                "senders": dict(self.senders)}
 
 
 def plan(scenario, load):
@@ -119,19 +122,28 @@ def plan(scenario, load):
 
 def offered_check(plan_dict, run_summary, minimum=0.98):
     """
-    Whether the run delivered at least minimum of the offered load, for each
-    counted operation: successful operations in the window against the plan.
-    Returns {"ok": bool, "detail": str}.
+    Whether the run delivered the offered load, for each counted operation:
+    successful operations in the window against the plan. An operation may fall
+    short by 1 - minimum of the plan, or by three standard deviations of the
+    count's chance variation if that is more. A user on a fixed schedule sends
+    the rounded-down or rounded-up number of times in a window, a variance of
+    at most 1/4 each; a reader's think time is exponential, so its count varies
+    as a Poisson count does. Returns {"ok": bool, "detail": str}.
     """
     short = []
     operations = run_summary["operations"]
     seconds = run_summary["window"]["seconds"]
+    senders = plan_dict.get("senders", {})
     for name, per_hour in sorted(plan_dict["offered_per_hour"].items()):
         op = operations.get(name, {"count": 0, "failures": 0})
-        done = (op["count"] - op["failures"]) / seconds * 3600
-        share = done / per_hour if per_hour else 1.0
-        if share < minimum:
-            short.append(f"{name} reached {share:.1%} of {per_hour:,.0f} per hour")
+        done = op["count"] - op["failures"]
+        expected = per_hour * seconds / 3600
+        variance = senders[name] / 4 if name in senders else expected
+        slack = max((1 - minimum) * expected, 3 * math.sqrt(variance))
+        if done < expected - slack:
+            share = done / expected if expected else 1.0
+            short.append(f"{name} reached {share:.1%} of {per_hour:,.0f} per hour, "
+                         f"{done:.0f} of {expected:.0f} in the window")
     if short:
         return {"ok": False, "detail": "the offered load wasn't delivered: " + "; ".join(short)}
-    return {"ok": True, "detail": f"every operation reached at least {minimum:.0%} of the offered load"}
+    return {"ok": True, "detail": "every operation reached the offered load, within its chance variation"}
