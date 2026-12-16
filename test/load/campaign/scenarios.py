@@ -42,6 +42,13 @@ OPERATION = {
 # READ_ACTIONS in imap_tester.py.
 THINK_MEAN = 60.0
 FETCH_SHARES = {"IMAP fetch_headers": 0.40, "IMAP fetch_body": 0.20}
+# IMAPReader's mean session, LOAD_TEST_SESSION_MINUTES's default. A session of
+# exponential length E takes ceil(E / think) actions, 1 / (1 - e^(-think/session))
+# on average, and after it the reader waits one think time with no action before
+# it signs in again. So it makes 1 / (2 - e^(-think/session)) of an action per
+# think time: 93.9% at the defaults.
+SESSION_MEAN = 900.0
+ACTIONS_PER_THINK = 1 / (2 - math.exp(-THINK_MEAN / SESSION_MEAN))
 
 SCENARIOS = ("mail-flow", "imap-sessions", "outbound", "signin")
 
@@ -77,7 +84,7 @@ class Plan:
         # Only FETCH is counted: LIST also runs at each sign-in, so its rows
         # aren't one action each.
         for name, share in FETCH_SHARES.items():
-            self.offered[name] = count * 3600 / THINK_MEAN * share
+            self.offered[name] = count * 3600 / THINK_MEAN * ACTIONS_PER_THINK * share
 
     @property
     def total_users(self):

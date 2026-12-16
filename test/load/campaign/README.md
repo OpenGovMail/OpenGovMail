@@ -188,7 +188,7 @@ A valid run can still **fail the load**. Besides the checks in [Analyze the runs
 
 | Check | Fails when |
 |---|---|
-| Offered load delivered | An operation fell short of the rate the scenario offers by more than 2%, or by more than three standard deviations of its chance variation in a short window |
+| Offered load delivered | An operation fell short of the rate the scenario offers by more than 2%, or by more than three standard deviations of its chance variation in a short window. A mail app's rate allows for the think time it waits after each session with no action, so it's about 94% of one action a minute |
 | Postfix queue growth | The queue's trend rises by more than 10 messages across the window |
 | Pod restarts | A container restarted, or a pod started or stopped, during the run |
 

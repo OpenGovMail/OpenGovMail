@@ -66,9 +66,10 @@ class ScenarioTest(unittest.TestCase):
     def test_others(self):
         p = scenarios.plan("imap-sessions", 400)
         self.assertEqual(p.users, {"IMAPReader": 400, "SMTPSender": 5})
-        # 400 apps, an action a minute, 40% of them header fetches.
-        self.assertAlmostEqual(p.offered["IMAP fetch_headers"], 9600)
-        self.assertAlmostEqual(p.offered["IMAP fetch_body"], 4800)
+        # 400 apps, an action a minute less the slot after each session, 40% of them header fetches.
+        self.assertAlmostEqual(scenarios.ACTIONS_PER_THINK, 0.9394, places=4)
+        self.assertAlmostEqual(p.offered["IMAP fetch_headers"], 9600 * scenarios.ACTIONS_PER_THINK)
+        self.assertAlmostEqual(p.offered["IMAP fetch_body"], 4800 * scenarios.ACTIONS_PER_THINK)
         self.assertFalse(p.needs_sink)
         p = scenarios.plan("signin", 120)   # 7200 an hour: 60 users, every 30 s
         self.assertEqual((p.users, p.env), ({"IMAPSignIn": 60}, {"LOAD_TEST_SIGNIN_INTERVAL": "30"}))
@@ -87,6 +88,10 @@ class ScenarioTest(unittest.TestCase):
         total = sum(imap_tester.READ_ACTIONS.values())
         for name, share in scenarios.FETCH_SHARES.items():
             self.assertAlmostEqual(imap_tester.READ_ACTIONS[name.split()[1]] / total, share)
+        import config
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(config.session_minutes() * 60, scenarios.SESSION_MEAN)
+            self.assertEqual(sum(config.think_time()) / 2, scenarios.THINK_MEAN)
 
     def test_offered_check(self):
         p = scenarios.plan("outbound", 3600).as_dict()   # 3600 an hour: 3600 in an hour's window
