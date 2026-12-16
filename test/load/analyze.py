@@ -36,7 +36,8 @@ SLOS = {
 MAX_ERROR_RATE = 0.01    # errors, including rate limits, under 1%
 MAX_LATE_SHARE = 0.005   # under 0.5% of requests start late
 LATE_MS = 1000           # a request that starts more than this late is late
-MAX_DRIFT = 0.05         # throughput changes under 5% across the window
+MAX_DRIFT = 0.05         # throughput changes under 5% across the window...
+DRIFT_SIGMAS = 3         # ...or by no more than 3 standard deviations of what chance gives at that volume
 MAX_P95_TREND = 0.20     # p95 changes under 20% between the window's halves...
 TREND_TARGET_SHARE = 0.5  # ...or the second half's p95 stays under half the target: chance rises far below it don't count
 MIN_TREND_COUNT = 100    # successful requests needed in each half to judge the trend
@@ -189,6 +190,21 @@ def mser5(series):
         if best is None or stat < best:
             best, best_d = stat, d
     return best_d * 5
+
+
+def drift_noise(operations, seconds):
+    """
+    The drift that chance alone can give, DRIFT_SIGMAS standard deviations of
+    it, for a run with this many operations in a window this long. Each
+    minute's count varies about as a Poisson count does, so the fitted slope
+    has a standard error of sqrt(mean / sum of (i - mean i)^2).
+    """
+    minutes = max(1, int(seconds // 60))
+    mean_rate = operations / minutes
+    if minutes < 2 or not mean_rate:
+        return 0.0
+    sxx = minutes * (minutes * minutes - 1) / 12
+    return DRIFT_SIGMAS * math.sqrt(mean_rate / sxx) * (minutes - 1) / mean_rate
 
 
 def slope(ys):
@@ -378,7 +394,8 @@ def analyze_level(runs, scenario=None, load=None, unit=None):
     for r_i, r in enumerate(runs, 1):
         if r["late"]["share"] >= MAX_LATE_SHARE:
             reasons.append(f"run {r_i}: {r['late']['share']:.1%} of requests started late")
-        if r["drift"] >= MAX_DRIFT:
+        noise = drift_noise(r["errors"]["operations"], (r.get("window") or {}).get("seconds", 0))
+        if r["drift"] >= max(MAX_DRIFT, noise):
             reasons.append(f"run {r_i}: throughput drifted {r['drift']:.0%}")
         for key, trend in r["p95_trend"].items():
             second = r.get("p95_halves", {}).get(key, {}).get("second_ms")

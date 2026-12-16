@@ -336,6 +336,26 @@ class LostTest(unittest.TestCase):
         self.assertEqual(lv["lost_explained"], 1)
 
 
+class DriftTest(unittest.TestCase):
+    def test_drift_allows_for_chance(self):
+        # 340 operations a minute for 5 minutes: chance alone gives about 20%.
+        self.assertAlmostEqual(analyze.drift_noise(1700, 300), 0.206, places=3)
+        self.assertEqual(analyze.drift_noise(1700, 59), 0.0)
+        runs = [summary() for _ in range(5)]
+        for r in runs:
+            r["window"] = {"seconds": 300}
+            r["errors"]["operations"] = 1700
+        runs[0]["drift"] = 0.10
+        self.assertEqual(analyze.analyze_level(runs, "imap-sessions", 150)["reasons"], [])
+        runs[0]["drift"] = 0.25
+        self.assertEqual(analyze.analyze_level(runs, "imap-sessions", 150)["reasons"],
+                         ["run 1: throughput drifted 25%"])
+        # At high volume the 5% floor applies.
+        runs[0]["errors"]["operations"], runs[0]["window"]["seconds"], runs[0]["drift"] = 10**6, 900, 0.06
+        self.assertEqual(analyze.analyze_level(runs, "imap-sessions", 150)["reasons"],
+                         ["run 1: throughput drifted 6%"])
+
+
 class FakeExecute:
     """Writes run.json as execute() does, from a list of summaries to return."""
 
