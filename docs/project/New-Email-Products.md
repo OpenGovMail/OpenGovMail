@@ -32,7 +32,7 @@ Differentiator: Minimalism for mobile
 
 Moat: Mobile-first “flick to archive” simplicity.
 
-Triage simplifies email to a Tinder-like experience: swipe up to archive, down to keep. It’s designed for people who want to get through their inbox on the go without writing full replies. No bells, no whistles—just fast sorting.
+Triage simplifies email to a Tinder-like experience: swipe up to archive, down to keep. It’s designed for people who want to get through their inbox on the go without writing full replies. No bells, no whistles, just fast sorting.
 
 ## 5. Shortwave
 
@@ -48,7 +48,7 @@ Differentiator: Email-to-chat transformation
 
 Moat: Unified workspace for messaging, tasks, and collaboration.
 
-Spike turns traditional email threads into conversational chat bubbles. It also adds voice notes, video meetings, real-time collaboration, and tasks—all in one inbox. It’s trying to replace both email and internal chat tools like Slack for small teams.
+Spike turns traditional email threads into conversational chat bubbles. It also adds voice notes, video meetings, real-time collaboration, and tasks, all in one inbox. It’s trying to replace both email and internal chat tools like Slack for small teams.
 
 ## 7. Tempo
 

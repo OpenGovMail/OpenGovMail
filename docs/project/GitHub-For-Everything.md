@@ -1,6 +1,6 @@
 # “GitHub for Everything” Playbook
 
-We should aim to use GitHub as the central platform for nearly all aspects of our workflows/processes—from code and CI/CD to planning, documentation, and internal collaboration.
+We should aim to use GitHub as the central platform for nearly all aspects of our workflows/processes, from code and CI/CD to planning, documentation, and internal collaboration.
 
 By doing this, we reduce our reliance on a fragmented set of third-party tools and avoid the overhead of maintaining, integrating, and context-switching between multiple systems.
 
@@ -22,7 +22,7 @@ This approach brings several advantages:
 | **6** | **Technical Roadmaps** | Milestones, Labels, Projects | Productboard, spreadsheets | Milestones \= release targets. Projects \= roadmap swimlanes. |
 | **7** | **Release Management** | Releases, Tags, Automated Changelogs | Manual tracking, release dashboards | Use PR labels or semantic titles to generate changelogs. |
 | **8** | **Security Audits & Vulnerability Scanning** | Dependabot, Code/Secret Scanning | Snyk, SonarQube | Enable across all repos from day one. Enforce updates via PRs. |
-| **9** | **Internal Tooling and Scripts** | GitHub Actions, CLI Scripts in Repos | Jenkins jobs, internal web dashboards | Automate everything—backups, syncs, linting, reporting. |
+| **9** | **Internal Tooling and Scripts** | GitHub Actions, CLI Scripts in Repos | Jenkins jobs, internal web dashboards | Automate everything: backups, syncs, linting, reporting. |
 | **10** | **Onboarding Docs** | README.md, CONTRIBUTING.md, Wiki | Notion, HR portals | \`onboarding/\` folder with dev setup, team culture, workflow guide. |
 | **11** | **Hiring Technical Talent** | GitHub itself, Issues for trial tasks | Workable, HackerRank, Lever | Use Issues \+ PRs to simulate real work during trials. |
 | **12** | **Community Building (if open source)** | Issues, Discussions, Pull Requests | Discourse, Reddit, standalone forums | Run feedback, support, and feature requests through GitHub itself. |
