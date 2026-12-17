@@ -7,7 +7,7 @@
 [![Security Scan](https://img.shields.io/github/actions/workflow/status/OpenGovMail/OpenGovMail/trivy-fs.yml?label=security)](https://github.com/OpenGovMail/OpenGovMail/actions/workflows/trivy-fs.yml)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16893/badge)](https://www.bestpractices.dev/projects/16893)
 [![Last Commit](https://img.shields.io/github/last-commit/OpenGovMail/OpenGovMail)](https://github.com/OpenGovMail/OpenGovMail/commits/main)
-[![Slack](https://img.shields.io/badge/Slack-join%20chat-4A154B?logo=slack&logoColor=white)](https://join.slack.com/t/lsflk/shared_invite/zt-4ddz9zqnn-8lnG12b9Ty1Pclnx_hdIwA)
+[![Matrix](https://img.shields.io/badge/Matrix-join%20chat-0DBD8B?logo=matrix&logoColor=white)](https://matrix.to/#/#opengovmail:mail.opensource.lk)
 
 <p align="center">
   <a href="#project-description">Description</a> •
@@ -97,7 +97,7 @@ To report a security problem, follow [SECURITY.md](SECURITY.md) instead of openi
 
 ## How to get help
 
-- Ask in the [OpenGovMail Slack](https://join.slack.com/t/lsflk/shared_invite/zt-4ddz9zqnn-8lnG12b9Ty1Pclnx_hdIwA).
+- Ask in the [OpenGovMail Matrix room](https://matrix.to/#/#opengovmail:mail.opensource.lk).
 - Open a [GitHub issue](https://github.com/OpenGovMail/OpenGovMail/issues) for a bug or a feature request.
 
 ## Terms of use

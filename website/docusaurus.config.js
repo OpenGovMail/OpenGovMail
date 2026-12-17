@@ -151,7 +151,7 @@ module.exports = {
             title: 'Community',
             items: [
               {label: 'GitHub', href: REPO_URL},
-              {label: 'Slack', href: 'https://join.slack.com/t/lsflk/shared_invite/zt-4ddz9zqnn-8lnG12b9Ty1Pclnx_hdIwA'},
+              {label: 'Matrix', href: 'https://matrix.to/#/#opengovmail:mail.opensource.lk'},
             ],
           },
         ],

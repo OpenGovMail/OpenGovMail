@@ -26,7 +26,7 @@ Raven, the mail store, lives in its own repository, [OpenGovMail/raven](https://
 
 ## Community engagement
 
-- Ask questions and talk to the maintainers in the [OpenGovMail Slack](https://join.slack.com/t/lsflk/shared_invite/zt-4ddz9zqnn-8lnG12b9Ty1Pclnx_hdIwA).
+- Ask questions and talk to the maintainers in the [OpenGovMail Matrix room](https://matrix.to/#/#opengovmail:mail.opensource.lk).
 - Track work in [GitHub issues](https://github.com/OpenGovMail/OpenGovMail/issues).
 
 ## Share ideas
@@ -143,7 +143,7 @@ To set up signing with an SSH or GPG key, follow [Signing commits](https://docs.
 
 The Pull Request workflow checks the title and the linked issue, and its failure message says what to fix. The types it allows are `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` and `revert`. A scope is optional. The scopes it allows are listed in [.github/workflows/pull-request.yml](.github/workflows/pull-request.yml). The check runs the workflow from `main`, so a scope that you add to the list works after that change merges. Dependabot and `chore(release)` pull requests don't need an issue.
 
-A maintainer reviews it, may ask for changes, and merges it into `main`. If a pull request has waited a while without a response, ask in Slack.
+A maintainer reviews it, may ask for changes, and merges it into `main`. If a pull request has waited a while without a response, ask in the Matrix room.
 
 ### Keeping your fork up to date
 
