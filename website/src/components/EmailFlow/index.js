@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useId, useRef, useState} from 'react';
 import MailDiagram from '@site/src/components/MailDiagram';
 import styles from './styles.module.css';
 
@@ -70,9 +70,18 @@ export default function EmailFlow() {
   const [story, setStory] = useState(0);
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [paused, setPaused] = useState(false); // stopped partway through a step by Pause
   const [run, setRun] = useState(0); // bumps to replay the envelope for the same step
   const figureRef = useRef(null);
   const packetRef = useRef(null);
+  const tabRefs = useRef([]);
+  // Read by the running animation, so that Play and Pause don't restart it.
+  const playingRef = useRef(playing);
+  const pausedRef = useRef(paused);
+  const movingRef = useRef(false);
+  playingRef.current = playing;
+  pausedRef.current = paused;
+  const id = useId();
 
   const s = STORIES[story];
   const current = s.steps[step];
@@ -80,7 +89,13 @@ export default function EmailFlow() {
   const active = new Set(current.h);
   const activeEdges = new Set(current.e.map((e) => e.replace('-', '')));
 
-  // Move the envelope along this step's connections, then go on to the next step while playing.
+  const advance = () => {
+    if (!last) setStep(step + 1);
+    else setPlaying(false);
+  };
+
+  // Move the envelope along this step's connections, then go on to the next step while
+  // playing. While paused, the envelope holds its place.
   useEffect(() => {
     const figure = figureRef.current;
     const dot = packetRef.current;
@@ -89,10 +104,10 @@ export default function EmailFlow() {
     let raf = 0;
     let timer = 0;
     const done = () => {
-      if (!playing) return;
+      movingRef.current = false;
+      if (!playingRef.current) return;
       timer = window.setTimeout(() => {
-        if (step < s.steps.length - 1) setStep(step + 1);
-        else setPlaying(false);
+        if (playingRef.current) advance();
       }, STEP_PAUSE_MS);
     };
     const hops = current.e;
@@ -101,9 +116,18 @@ export default function EmailFlow() {
       done();
       return () => window.clearTimeout(timer);
     }
+    movingRef.current = true;
     let n = 0;
     let t0 = 0;
+    let prev = 0;
     const frame = (ts) => {
+      if (pausedRef.current) {
+        if (t0) t0 += ts - prev; // don't count the time spent paused
+        prev = ts;
+        raf = window.requestAnimationFrame(frame);
+        return;
+      }
+      prev = ts;
       if (!t0) t0 = ts;
       const hop = hops[n];
       const back = hop.startsWith('-');
@@ -130,10 +154,12 @@ export default function EmailFlow() {
       window.cancelAnimationFrame(raf);
       window.clearTimeout(timer);
     };
-  }, [story, step, playing, run, current, s]);
+    // Only a new step or a replay restarts the envelope; Play and Pause act through the refs.
+  }, [story, step, run]);
 
   const goTo = (i) => {
     setPlaying(false);
+    setPaused(false);
     setStep(i);
     setRun((r) => r + 1);
   };
@@ -142,12 +168,21 @@ export default function EmailFlow() {
     setStory(i);
     setStep(0);
     setPlaying(false);
+    setPaused(false);
     setRun((r) => r + 1);
   };
 
   const togglePlay = () => {
     if (playing) {
       setPlaying(false);
+      setPaused(true);
+      return;
+    }
+    if (paused) {
+      // Carry on from where the envelope stopped. If it had finished the step, go on.
+      setPaused(false);
+      setPlaying(true);
+      if (!movingRef.current) advance();
       return;
     }
     if (last) setStep(0);
@@ -160,11 +195,24 @@ export default function EmailFlow() {
     if (e.key === 'ArrowLeft' && step > 0) goTo(step - 1);
   };
 
+  // Arrow keys on the story tabs switch stories, as in any tab list, not steps.
+  const onTabKeyDown = (e) => {
+    const n = STORIES.length;
+    const next = {ArrowRight: (story + 1) % n, ArrowLeft: (story - 1 + n) % n, Home: 0, End: n - 1}[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    e.stopPropagation();
+    pickStory(next);
+    tabRefs.current[next]?.focus();
+  };
+
   return (
     <div className={styles.root} onKeyDown={onKeyDown}>
-      <div className={styles.tabs} role="tablist" aria-label="Stories">
+      <div className={styles.tabs} role="tablist" aria-label="Stories" onKeyDown={onTabKeyDown}>
         {STORIES.map((st, i) => (
-          <button key={st.id} type="button" role="tab" aria-selected={i === story} className={styles.tab} onClick={() => pickStory(i)}>
+          <button key={st.id} ref={(el) => { tabRefs.current[i] = el; }} type="button" role="tab"
+            id={`${id}-tab-${i}`} aria-selected={i === story} aria-controls={`${id}-panel`}
+            tabIndex={i === story ? 0 : -1} className={styles.tab} onClick={() => pickStory(i)}>
             {st.name}
           </button>
         ))}
@@ -181,7 +229,7 @@ export default function EmailFlow() {
         </div>
       </figure>
 
-      <section className={styles.panel} aria-label="Story steps">
+      <section className={styles.panel} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-tab-${story}`}>
         <div className={styles.panelHead}>
           <p className={styles.count}>Step {step + 1} of {s.steps.length}</p>
           <ol className={styles.steps}>
@@ -196,7 +244,7 @@ export default function EmailFlow() {
           <div className={styles.controls}>
             <button type="button" aria-label="Previous step" disabled={step === 0} onClick={() => goTo(step - 1)}>←</button>
             <button type="button" className={styles.play} onClick={togglePlay}>
-              {playing ? 'Pause' : last && step > 0 ? 'Replay' : 'Play'}
+              {playing ? 'Pause' : !paused && last && step > 0 ? 'Replay' : 'Play'}
             </button>
             <button type="button" aria-label="Next step" disabled={last} onClick={() => goTo(step + 1)}>→</button>
           </div>
