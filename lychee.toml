@@ -15,8 +15,6 @@ accept = ["200..=299", "429"]
 exclude = [
   '^https?://([a-z0-9-]+\.)*example\.(com|org|net)',
   '12\.34\.56\.78',
-  # Slack returns 403 to link checkers; the invite works in a browser.
-  '^https://join\.slack\.com/',
 ]
 
 # localhost, 127.0.0.1, 10.x, 192.168.x and link-local addresses only work on someone's own machine or network.

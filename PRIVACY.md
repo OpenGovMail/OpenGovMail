@@ -74,7 +74,7 @@ When you take part in the project, LSF receives only what you choose to share:
 
 - GitHub: issues, pull requests and comments are public and governed by [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 - Reports to <security@opensource.lk>: we use your name, email address and report only to investigate and fix the problem, keep them confidential, and credit you only if you agree.
-- Slack: messages in the project's Slack workspace are governed by Slack's privacy policy.
+- Matrix: messages in the project's Matrix room are stored on LSF's Matrix server at mail.opensource.lk and are visible to everyone in the room.
 
 ## Contact and changes
 
