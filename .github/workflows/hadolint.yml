@@ -5,15 +5,15 @@ name: Hadolint
 on:
   push:
     branches: [ main ]
-    paths: [ '**/Dockerfile', '.github/workflows/**' ]
+    paths: [ '**/Dockerfile', '.github/workflows/hadolint.yml' ]
   pull_request:
-    paths: [ '**/Dockerfile', '.github/workflows/**']
+    paths: [ '**/Dockerfile', '.github/workflows/hadolint.yml' ]
 
 permissions:
   contents: read
 
 jobs:
-  actionlint:
+  hadolint:
     name: hadolint
     runs-on: ubuntu-latest
     steps:
@@ -24,6 +24,7 @@ jobs:
 
       # Pin the image by digest to ensure consistent and immutable linting.
       - name: Run hadolint
+        shell: bash
         run: |
           set -euo pipefail
 
