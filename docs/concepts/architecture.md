@@ -60,6 +60,8 @@ On Kubernetes, each service runs in its own pod. cert-manager gets Let's Encrypt
 
 ## How mail moves
 
+<div data-website="EmailFlow">
+
 <table>
 <tr>
 <td width="50%">
@@ -78,6 +80,8 @@ Figure 2: Inbound email flow
 </td>
 </tr>
 </table>
+
+</div>
 
 - Incoming mail reaches Postfix, which checks it with Rspamd when that's turned on and hands it to Raven over LMTP. Raven stores each user's mailbox in its own SQLite database and keeps attachments in SeaweedFS.
 - Outgoing mail is submitted to Postfix, which asks Raven to check the password (SASL), signs the message with OpenDKIM, and sends it.

@@ -1,0 +1,236 @@
+/* The diagram itself is styled by the .arch rules in src/css/custom.css, the same as on
+   the home page. These rules add the story controls and what a step highlights. */
+.root {
+  /* Solid colors: the site's surface color is translucent. */
+  --flow-card: #fafbfb;
+  --flow-box: #ffffff;
+  --flow-line: #c5d0d5;
+  --flow-muted: #5b6b75;
+  --flow-on: var(--ifm-color-primary);
+  --flow-on-ink: #ffffff;
+  margin: 1.5rem 0 2rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+:global(html[data-theme='dark']) .root {
+  --flow-card: #141416;
+  --flow-box: #0f0f11;
+  --flow-line: #3f3f46;
+  --flow-muted: #a1a1aa;
+  --flow-on-ink: #0a0a0b;
+}
+
+.root button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.root button:focus-visible {
+  outline: 2px solid var(--flow-on);
+  outline-offset: 2px;
+}
+
+/* Story tabs */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.tab {
+  min-height: 2.5rem;
+  padding: 0.35rem 1rem;
+  border: 1px solid var(--ogm-border, var(--flow-line));
+  border-radius: 999px;
+  background: var(--flow-card);
+  font-weight: 600;
+}
+
+.tab[aria-selected='true'] {
+  border-color: var(--flow-on);
+  background: var(--flow-on);
+  color: var(--flow-on-ink);
+}
+
+/* The diagram */
+.figure {
+  margin: 0 0 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--ogm-border, var(--flow-line));
+  border-radius: 1rem;
+  background: var(--flow-card);
+}
+
+/* On a narrow screen, scroll the diagram sideways rather than shrink its text. */
+.scroll {
+  overflow-x: auto;
+}
+
+.scroll :global(.arch) {
+  display: block;
+  min-width: 34rem;
+  max-height: none;
+}
+
+.root :global(.arch--flow .arch-edge),
+.root :global(.arch--flow .arch-label),
+.root :global(.arch--flow .arch-box rect) {
+  transition: opacity 0.3s, stroke-width 0.3s, fill 0.3s, stroke 0.3s;
+}
+
+.root :global(.arch--flow .arch-edge) {
+  opacity: 0.2;
+}
+
+.root :global(.arch--flow .arch-label) {
+  opacity: 0.4;
+}
+
+.root :global(.arch--flow .arch-edge.arch--on),
+.root :global(.arch--flow .arch-label.arch--on) {
+  opacity: 1;
+}
+
+.root :global(.arch--flow .arch-edge.arch--on) {
+  stroke-width: 2.8;
+}
+
+.root :global(.arch--flow .arch-box.arch--on rect) {
+  fill: color-mix(in srgb, var(--flow-on) 16%, var(--flow-box));
+  stroke: var(--flow-on);
+  stroke-width: 2.2;
+  stroke-dasharray: none;
+}
+
+/* The envelope, colored like the connection it travels. */
+.packet rect {
+  fill: var(--arch-both);
+  stroke: var(--flow-box);
+  stroke-width: 1.5;
+}
+
+.packet path {
+  fill: none;
+  stroke: var(--flow-box);
+  stroke-width: 1.3;
+}
+
+.send rect {
+  fill: var(--arch-send);
+}
+
+.recv rect {
+  fill: var(--arch-recv);
+}
+
+.both rect {
+  fill: var(--arch-both);
+}
+
+/* Step panel */
+.panel {
+  padding: 0.9rem 1.1rem 1rem;
+  border: 1px solid var(--ogm-border, var(--flow-line));
+  border-radius: 1rem;
+  background: var(--flow-card);
+}
+
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  align-items: center;
+}
+
+.count {
+  margin: 0;
+  color: var(--flow-on);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.steps {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.root .steps li,
+.root .steps li + li {
+  margin: 0;
+}
+
+.steps button {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--flow-line);
+  border-radius: 50%;
+  background: var(--flow-box);
+  color: var(--flow-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.steps button[aria-current='step'] {
+  border-color: var(--flow-on);
+  background: var(--flow-on);
+  color: var(--flow-on-ink);
+}
+
+.controls {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.controls button {
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--ogm-border, var(--flow-line));
+  border-radius: 0.6rem;
+  background: var(--flow-box);
+  font-weight: 700;
+}
+
+.controls .play {
+  min-width: 6rem;
+  border-color: var(--flow-on);
+  background: var(--flow-on);
+  color: var(--flow-on-ink);
+}
+
+.controls button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.who {
+  margin: 0.8rem 0 0.15rem;
+  color: var(--flow-muted);
+  font-size: 0.85rem;
+}
+
+.caption {
+  min-height: 3em;
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root *,
+  .root :global(.arch *) {
+    transition: none !important;
+  }
+}
