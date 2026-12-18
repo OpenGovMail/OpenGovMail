@@ -22,6 +22,8 @@ Key values:
 | `persistence.enabled` | bool | `true` | Enable persistent volume |
 | `persistence.size` | string | `1Gi` | Persistent volume size |
 | `service.port` | int | `6379` | Service port |
+| `networkPolicy.enabled` | bool | `false` | Create a NetworkPolicy that allows connections only on the Valkey port, and only from the pods in `networkPolicy.allowedIngressFrom` |
+| `networkPolicy.allowedIngressFrom` | list | `[]` | NetworkPolicy `from` entries for the pods allowed to connect. Empty allows every pod in the same namespace |
 | `securityContext.fsGroup` | int | `999` | Valkey user UID |
 
 ## Usage
@@ -42,6 +44,21 @@ valkey-cli -h localhost -p 6379
 ## Persistence
 
 Valkey data is stored in `/data` via `volumeClaimTemplates`. The PVC persists across pod restarts.
+
+## Network policy
+
+Valkey has no password, so any pod that can reach port 6379 can read and change Rspamd's data. Set `networkPolicy.enabled: true` to limit who can connect. In OpenGovMail, Rspamd is Valkey's only client, so allow only its pods:
+
+```yaml
+networkPolicy:
+  enabled: true
+  allowedIngressFrom:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: rspamd
+```
+
+The policy takes effect only if your cluster's network plugin enforces NetworkPolicy.
 
 ## Dependencies
 
