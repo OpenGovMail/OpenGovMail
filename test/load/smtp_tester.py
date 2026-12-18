@@ -71,7 +71,7 @@ class SMTPSender(User):
                 server.starttls(context=self.tls)  # raises unless 220; verifies the certificate
                 expect(server.ehlo(), 250)
             with timed(env, "SMTP", "auth", failure_from_exception, ctx):
-                server.login(self.account["username"], self.account["password"])
+                server.login(self.account["email"], self.account["password"])
             with timed(env, "SMTP", "data", failure_from_exception, ctx) as result:
                 check_refused(server.sendmail(self.account["email"], [recipient], data))
                 result["length"] = len(data)

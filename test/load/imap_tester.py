@@ -40,7 +40,7 @@ def sign_in(user, ctx):
         mail = imaplib.IMAP4_SSL(user.mail_host, config.IMAP_PORT, ssl_context=user.tls, timeout=user.timeout)
     try:
         with timed(env, "IMAP", "login", failure_from_exception, ctx):
-            ok(mail.login(user.account["username"], user.account["password"]), "LOGIN")
+            ok(mail.login(user.account["email"], user.account["password"]), "LOGIN")
     except BaseException:
         close(mail)
         raise
