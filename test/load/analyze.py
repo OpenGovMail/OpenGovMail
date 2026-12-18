@@ -42,6 +42,9 @@ MAX_P95_TREND = 0.20     # p95 changes under 20% between the window's halves...
 TREND_TARGET_SHARE = 0.5  # ...or the second half's p95 stays under half the target: chance rises far below it don't count
 MIN_TREND_COUNT = 100    # successful requests needed in each half to judge the trend
 MIN_RUNS, MAX_RUNS = 5, 10
+# Checks the raw logs can't make. The campaign scripts add them to each run's
+# summary under "checks", as {"ok": bool, "detail": str}.
+CAMPAIGN_CHECKS = ("offered load delivered", "Postfix queue growth", "pod restarts")
 PRECISION = 0.10         # the stopping rule: each interval within 10% of its mean
 Z = 1.959964             # 95%, for Wilson intervals
 
@@ -382,8 +385,12 @@ def analyze_level(runs, scenario=None, load=None, unit=None):
         reasons.append(f"the error rate's 95% interval reaches {MAX_ERROR_RATE:.0%}")
 
     lost = sum(r["lost"] for r in runs)
-    if lost:
-        reasons.append(f"{lost} messages were lost")
+    # Lost messages the campaign traced to a known server defect, such as
+    # Raven refusing mail for good (OpenGovMail/raven#356). They're reported,
+    # not counted against the load.
+    explained = sum(min(r["lost"], r.get("lost_explained", 0)) for r in runs)
+    if lost > explained:
+        reasons.append(f"{lost - explained} messages were lost")
     for r_i, r in enumerate(runs, 1):
         if r["late"]["share"] >= MAX_LATE_SHARE:
             reasons.append(f"run {r_i}: {r['late']['share']:.1%} of requests started late")
@@ -394,6 +401,15 @@ def analyze_level(runs, scenario=None, load=None, unit=None):
             second = r.get("p95_halves", {}).get(key, {}).get("second_ms")
             if trend >= MAX_P95_TREND and (second is None or second > TREND_TARGET_SHARE * SLOS[key]["target_ms"]):
                 reasons.append(f"run {r_i}: {key} p95 rose {trend:.0%} across the window")
+
+    not_checked = []
+    for name in CAMPAIGN_CHECKS:
+        if not all(name in r.get("checks", {}) for r in runs):
+            not_checked.append(name)
+            continue
+        for r_i, r in enumerate(runs, 1):
+            if not r["checks"][name]["ok"]:
+                reasons.append(f"run {r_i}: {r['checks'][name]['detail']}")
 
     n = len(runs)
     if n < MIN_RUNS:
@@ -406,12 +422,12 @@ def analyze_level(runs, scenario=None, load=None, unit=None):
         stopping = "enough"
     return {
         "scenario": scenario, "load": load, "unit": unit, "runs": n,
-        "metrics": metrics, "errors": errors, "lost": lost,
+        "metrics": metrics, "errors": errors, "lost": lost, "lost_explained": explained,
         "verdict": "fail" if reasons else "pass",
         "reasons": reasons,
         "stopping": stopping,
         "wide_intervals": wide,
-        "not_checked": ["offered load delivered", "Postfix queue growth", "pod restarts"],
+        "not_checked": not_checked,
     }
 
 
@@ -452,8 +468,10 @@ def table(levels):
         errs = [lv["errors"] for lv in best.values()]
         worst = max(errs, key=lambda e: e["high"])
         lost = sum(lv["lost"] for lv in best.values())
+        explained = sum(lv.get("lost_explained", 0) for lv in best.values())
+        known = f", {explained} of them to a known server defect" if explained else ""
         lines.append(f"| Errors and loss | | {worst['rate']:.2%} (CI {worst['low']:.2%} to {worst['high']:.2%}), "
-                     f"{lost} lost |")
+                     f"{lost} lost{known} |")
     return "\n".join(lines)
 
 

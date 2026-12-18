@@ -1,6 +1,6 @@
 # Run the load test
 
-This load test sends mail and reads mailboxes on an OpenGovMail server with [Locust](https://locust.io/), so you can see how the server behaves under load. It signs in as users that already exist on the server and checks every reply. A request counts as successful only when the server gives the reply a working mail app expects.
+This load test sends mail and reads mailboxes on an OpenGovMail server with [Locust](https://locust.io/), so you can see how the server behaves under load. To measure the server's capacity with confidence intervals, run a whole campaign with the scripts in [campaign/](campaign/README.md). It signs in as users that already exist on the server and checks every reply. A request counts as successful only when the server gives the reply a working mail app expects.
 
 The test has six kinds of Locust user. Most behave like mail apps; `InboundSender` behaves like another mail server sending to yours:
 
@@ -111,6 +111,7 @@ The mail server comes from Locust's `--host` option. Everything else comes from 
 | `LOAD_TEST_LOSS_SECONDS` | `60` | Seconds after the server accepts a message by which it must be delivered, in the inbox or at the outbound sink, or it counts as lost |
 | `LOAD_TEST_SINK_LOG` | `results/sink/arrivals.csv` in this folder | The file `outbound_sink.py` writes arrivals to and `OutboundSender` reads them from |
 | `LOAD_TEST_RAW_DIR` | `results/raw` in this folder | Where the raw request log goes |
+| `LOAD_TEST_USER_COUNTS` | None | An exact number of each user class to start instead of sharing `--users` by weight, such as `SMTPSender=18,DeliveryWatcher=50`. Classes it leaves out don't run, and `--users` must be the sum. The campaign scripts set it |
 
 The test always verifies the server's certificate and hostname, and you can't turn that off. Connect with the hostname on the certificate. If the load generator can't resolve it, add it to `/etc/hosts`.
 
@@ -276,11 +277,11 @@ How the intervals are computed:
 - **Errors:** each operation counts once: a whole send session, not each of its steps. If a chi-square test finds the runs share one error rate, the runs' counts are pooled into a Wilson interval. Otherwise, the runs' error rates get a t interval.
 - **p95 trend:** only judged with at least 100 successful requests in each half of the window.
 
-`analyze.py` can't check that the server handled the whole offered load, that the Postfix queue stayed flat, or that no pod restarted, so `level` lists them under `not_checked`. Check the queue with `postfix_queue.sh`, and the pods with `kubectl get pods`, for each run.
+`analyze.py` can't check from the raw logs that the server handled the whole offered load, that the Postfix queue stayed flat, or that no pod restarted. The campaign scripts in [campaign/](campaign/README.md) make those checks and add them to each run's summary under `checks`, and `level` judges them when every run has them. Otherwise `level` lists them under `not_checked`: check the queue with `postfix_queue.sh`, and the pods with `kubectl get pods`, for each run.
 
 ## Run the unit tests
 
-The unit tests check how replies are classified, how settings are read, the message mix, the schedule, the raw log, IMAP parsing, how deliveries are matched to their sends, and the outbound sink's DKIM checks, and the statistics in `analyze.py` against values computed by hand. They need only Python, except the sink's tests, which run when the dependencies from `requirements.txt` and `openssl` are installed:
+The unit tests check how replies are classified, how settings are read, the message mix, the schedule, the raw log, IMAP parsing, how deliveries are matched to their sends, and the outbound sink's DKIM checks, the statistics in `analyze.py` against values computed by hand, and the campaign scripts' samplers, checks and search. They need only Python 3.12 or later. The sink's tests and the campaign tests that load Locust run when the dependencies from `requirements.txt` are installed, and the sink's need `openssl` too:
 
 ```bash
 python3 -m unittest -v

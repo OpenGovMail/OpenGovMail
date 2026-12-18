@@ -102,6 +102,27 @@ def loss_seconds():
     return _positive_float("LOAD_TEST_LOSS_SECONDS", 60.0)
 
 
+def user_counts():
+    """
+    {user class name: count} from LOAD_TEST_USER_COUNTS, such as
+    "SMTPSender=18,DeliveryWatcher=50", or None when it isn't set. The campaign
+    scripts use it to start an exact number of each user instead of sharing
+    --users by weight.
+    """
+    raw = (os.environ.get("LOAD_TEST_USER_COUNTS") or "").strip()
+    if not raw:
+        return None
+    counts = {}
+    for item in raw.split(","):
+        name, sep, value = item.strip().partition("=")
+        if not sep or not name.strip() or not value.strip().isdigit():
+            raise ConfigError(f"LOAD_TEST_USER_COUNTS must look like SMTPSender=10,IMAPReader=50, not {raw!r}")
+        counts[name.strip()] = int(value)
+    if not any(counts.values()):
+        raise ConfigError("LOAD_TEST_USER_COUNTS starts no users.")
+    return counts
+
+
 RAW_DIR = Path(os.environ.get("LOAD_TEST_RAW_DIR") or HERE / "results" / "raw")
 
 
@@ -145,6 +166,7 @@ def check():
     inbound_interval()
     outbound_interval()
     loss_seconds()
+    user_counts()
     if CA_FILE is not None:
         if not os.path.isfile(CA_FILE):
             raise ConfigError(f"LOAD_TEST_CA_FILE {CA_FILE!r} doesn't exist.")
