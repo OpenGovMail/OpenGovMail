@@ -21,7 +21,7 @@ Raven lives in its own repository, [OpenGovMail/raven](https://github.com/OpenGo
 | `docs/` | Documentation, organized by topic type (see [docs/style-guide.md](docs/style-guide.md)) |
 | `website/` | The Docusaurus documentation website built from `docs/`: settings, landing page, theme and pinned packages |
 | `test/` | Load and security tests |
-| `.github/workflows/` | CI: chart lint and render, image builds, chart publishing, GitHub releases, pull request title and issue checks, Trivy scans, docs lint and link checks, and the documentation website build and publish |
+| `.github/workflows/` | CI: chart lint and render, image builds, Dockerfile linting (Hadolint), chart publishing, GitHub releases, pull request title and issue checks, Trivy scans, docs lint and link checks, and the documentation website build and publish |
 
 Nextcloud and ThunderID are pulled in as remote chart dependencies. The `.tgz` files and `Chart.lock` under `charts/opengovmail/` are build output and are not committed.
 

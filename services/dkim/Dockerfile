@@ -6,7 +6,7 @@ EXPOSE 8891
 RUN groupadd -r opendkim && useradd -r -g opendkim -s /usr/sbin/nologin opendkim
 
 # Upgrade first, so the image gets Debian security fixes that the base image
-# doesn't include yet. Leave the package versions unpinned to receive security 
+# doesn't include yet. Leave the package versions unpinned to receive security
 # updates from the configured Debian repositories during rebuilds.
 # hadolint ignore=DL3008
 RUN apt-get update && \
