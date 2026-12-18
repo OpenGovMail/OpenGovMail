@@ -140,6 +140,21 @@ class LevelTest(unittest.TestCase):
         old["p95_trend"] = {"send": 0.5}       # a summary from before p95_halves still fails
         self.assertTrue([x for x in a.analyze_level([old] * 5)["reasons"] if "rose" in x])
 
+    def test_drift_allows_for_chance(self):
+        # 340 operations a minute for 5 minutes: chance alone gives about 20%.
+        self.assertAlmostEqual(a.drift_noise(1700, 300), 0.206, places=3)
+        self.assertEqual(a.drift_noise(1700, 59), 0.0)
+        runs = [run_summary(1000, operations=1700) for _ in range(5)]
+        for r in runs:
+            r["window"] = {"seconds": 300}
+        runs[0]["drift"] = 0.10
+        self.assertEqual(a.analyze_level(runs)["reasons"], [])
+        runs[0]["drift"] = 0.25
+        self.assertEqual(a.analyze_level(runs)["reasons"], ["run 1: throughput drifted 25%"])
+        # At high volume the 5% floor applies.
+        runs[0]["errors"]["operations"], runs[0]["window"]["seconds"], runs[0]["drift"] = 10**6, 900, 0.06
+        self.assertEqual(a.analyze_level(runs)["reasons"], ["run 1: throughput drifted 6%"])
+
     def test_pass_but_too_wide(self):
         # p95 mean 1200, s = 158.1, h = 2.776 * 158.1 / sqrt(5) = 196.3: under 2000, but 16% of the mean
         lv = a.analyze_level([run_summary(v) for v in (1000, 1100, 1200, 1300, 1400)], "mail-flow", 3600)
