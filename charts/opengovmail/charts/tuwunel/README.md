@@ -28,7 +28,7 @@ The registration Job (`<release>-tuwunel-oidc-register`) creates an application 
 Standalone, without the umbrella, create the ThunderID application yourself and a Secret named by `oidc.existingSecret` with the key `clientSecret`. Register this redirect URI:
 
 ```text
-https://matrix.<domain>/_matrix/client/unstable/login/sso/callback/TUWUNEL
+https://matrix.<domain>/_tuwunel/sso/callback/TUWUNEL
 ```
 
 ## How sign-in works
@@ -98,7 +98,7 @@ There's no TURN server. Clients whose network blocks both UDP and port 7881, suc
 | `serverName` | `global.domain` | Matrix server name. **Cannot change after the first start without wiping the database.** |
 | `host` | `matrix.<serverName>` | Hostname Tuwunel is served on |
 | `image.repository` | `ghcr.io/matrix-construct/tuwunel` | Image repository |
-| `image.tag` | chart `appVersion` (`v2.0.0`) | Image tag |
+| `image.tag` | chart `appVersion` (`v2.1.1`) | Image tag |
 | `federation.enabled` | `false` | Federate with other Matrix servers. Off until the federation policy is decided. |
 | `maxRequestSize` | `24 MiB` | Largest upload |
 | `oidc.enabled` | `true` | Sign in through ThunderID; turns password login off |
