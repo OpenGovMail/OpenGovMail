@@ -63,6 +63,9 @@ data:
     name = {{ .Values.oidc.name | quote }}
     client_id = {{ .Values.oidc.clientId | quote }}
     client_secret_file = "/etc/tuwunel/oidc/clientSecret"
+    # Must match the redirect URI registered in ThunderID (templates/tuwunel-oidc.yaml
+    # in the umbrella chart).
+    callback_url = {{ printf "https://%s/_tuwunel/sso/callback/%s" $host .Values.oidc.clientId | quote }}
     issuer_url = {{ include "tuwunel.issuerUrl" . | quote }}
     scope = {{ .Values.oidc.scope | toJson }}
     userid_claims = {{ .Values.oidc.useridClaims | toJson }}
