@@ -1,0 +1,48 @@
+name: Hadolint
+
+# Checks all tracked Dockerfiles for errors and best-practice violations,
+# including unpinned packages, unnecessary dependencies and redundant layers.
+on:
+  push:
+    branches: [ main ]
+    paths: [ '**/Dockerfile', '.github/workflows/hadolint.yml' ]
+  pull_request:
+    paths: [ '**/Dockerfile', '.github/workflows/hadolint.yml' ]
+
+permissions:
+  contents: read
+
+jobs:
+  hadolint:
+    name: hadolint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Pin the image by digest to ensure consistent and immutable linting.
+      - name: Run hadolint
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          image="hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d"
+          status=0
+
+          # Discover tracked Dockerfiles dynamically so new services are
+          # checked without requiring changes to this workflow.
+          # Null-delimited paths safely handle filenames containing spaces.
+          while IFS= read -r -d '' file; do
+            echo "Linting $file"
+
+            # Record failures without stopping the remaining lint checks.
+            if ! docker run --rm -i "$image" < "$file"; then
+              status=1
+            fi
+          done < <(git ls-files -z '**/Dockerfile')
+
+          # Fail the job if any Dockerfile has failed linting.
+          exit "$status"
+
