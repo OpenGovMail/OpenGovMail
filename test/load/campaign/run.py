@@ -166,7 +166,7 @@ def wait_ready(host, ca_file, users_file, timeout=READY_TIMEOUT):
     while time.time() < deadline:
         try:
             with imaplib.IMAP4_SSL(host, 993, ssl_context=context, timeout=15) as imap:
-                imap.login(user["username"], user["password"])
+                imap.login(user["email"], user["password"])
                 imap.logout()
             with smtplib.SMTP(host, 25, timeout=15) as smtp:
                 smtp.ehlo("loadgen.test")
