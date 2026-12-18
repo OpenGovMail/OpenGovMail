@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "{{ include "unbound.fullname" . }}-test-dns"
+  labels:
+    helm.sh/chart: {{ include "unbound.chart" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    # Not Unbound's own name label, which would add this pod to the Service's endpoints.
+    app.kubernetes.io/name: unbound-test
+  annotations:
+    "helm.sh/hook": test
+spec:
+  containers:
+    - name: nslookup
+      image: busybox:1.36
+      command: ['nslookup', 'example.com', '{{ include "unbound.fullname" . }}:{{ .Values.service.port }}']
+  restartPolicy: Never
