@@ -97,7 +97,7 @@ def average_size():
 
 def inbox_count(host, user, tls):
     with imaplib.IMAP4_SSL(host, config.IMAP_PORT, ssl_context=tls, timeout=config.timeout()) as imap:
-        imap.login(user["username"], user["password"])
+        imap.login(user["email"], user["password"])
         typ, data = imap.status("INBOX", "(MESSAGES)")
         match = _STATUS.search(data[0] or b"") if typ == "OK" and data else None
         if not match:

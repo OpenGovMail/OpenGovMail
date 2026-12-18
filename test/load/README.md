@@ -45,7 +45,7 @@ The chart's default Postfix settings allow 10 connections a minute from one clie
 
    ThunderID's address defaults to `https://<domain>:8090`; set `--thunder-url` for an external ThunderID. Users already in `users.csv` are skipped, so you can run it again to add more. A user that exists in ThunderID but isn't in the file is reported, because its password is unknown.
 
-   The test signs in with `username` and `password`, and sends mail to the `email` addresses. Git ignores `test_data/` and `results/`, so the passwords aren't committed. To use users you created another way, list them in the same format:
+   The test signs in with the `email` address and `password`, as a mail app does, and sends mail to the same addresses. Git ignores `test_data/` and `results/`, so the passwords aren't committed. To use users you created another way, list them in the same format:
 
    ```csv
    username,email,password
