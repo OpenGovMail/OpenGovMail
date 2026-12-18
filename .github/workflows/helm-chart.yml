@@ -75,7 +75,7 @@ jobs:
           CRD_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/b50f3fbc45169a14b6d2d3f767b32fd96ef4a3fa/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
         run: |
           read -ra secrets <<<"$SECRETS"
-          optional=(--set valkey.enabled=true --set unbound.enabled=true --set rspamd.enabled=true
+          optional=(--set valkey.enabled=true --set unbound.enabled=true --set rspamd.enabled=true --set global.rspamd.enabled=true
                     --set tuwunel.enabled=true --set nextcloud.enabled=true
                     --set backup.enabled=true --set backup.repository=s3:https://s3.example.com/opengovmail-backups
                     --set backup.existingSecret=opengovmail-backup)
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           read -ra secrets <<<"$SECRETS"
-          enable=(--set unbound.enabled=true --set rspamd.enabled=true --set valkey.enabled=true --set backup.enabled=false)
+          enable=(--set unbound.enabled=true --set rspamd.enabled=true --set global.rspamd.enabled=true --set valkey.enabled=true --set backup.enabled=false)
           out=$(helm template ci "$CHART" --set global.domain=example.com "${secrets[@]}" "${enable[@]}" \
             --show-only charts/unbound/templates/statefulset.yaml)
           for want in 'runAsNonRoot: true' 'runAsUser: 101' 'net.ipv4.ip_unprivileged_port_start' \
