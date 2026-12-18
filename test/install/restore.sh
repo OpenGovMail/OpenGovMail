@@ -133,7 +133,7 @@ data:
 EOF
 
 finish() {
-  until kubectl get pod "$1" -n "$NS" -o jsonpath='{.status.phase}' | grep -qE 'Succeeded|Failed'; do sleep 5; done
+  until grep -qE 'Succeeded|Failed' <<< "$(kubectl get pod "$1" -n "$NS" -o jsonpath='{.status.phase}')"; do sleep 5; done
   kubectl logs "$1" -n "$NS" --all-containers
   phase=$(kubectl get pod "$1" -n "$NS" -o jsonpath='{.status.phase}')
   echo "$1: $phase"
