@@ -18,6 +18,10 @@ spec:
 {{- else }}
         - podSelector: {}
 {{- end }}
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: valkey-test
+              app.kubernetes.io/instance: {{ .Release.Name }}
       ports:
         - protocol: TCP
           port: {{ .Values.service.targetPort }}
