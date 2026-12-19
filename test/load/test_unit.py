@@ -2,13 +2,21 @@
 import smtplib
 import socket
 import ssl
+import csv
+import os
+import random
 import tempfile
+import time
 import unittest
+from unittest import mock
 from email import message_from_bytes, policy
 from pathlib import Path
 
 import config
+import messages
 import smtp_replies as r
+from imap_util import fetched_uids, folder_names, idle_wait, quote
+from reporting import RAW_COLUMNS, RawLog, Schedule
 from provision_users import UsersFile, new_password
 from seed_mailboxes import SIZE_MIX, average_size, build_message
 from user_manager import load_users
@@ -90,6 +98,45 @@ class FailureFromExceptionTest(unittest.TestCase):
         with self.assertRaises(r.SMTPFailure) as cm:
             r.expect((421, b"4.4.2 Timeout exceeded"), 221)
         self.assertEqual(cm.exception.error_class, r.TEMPORARY)
+
+
+class IdleWaitTest(unittest.TestCase):
+    def test_quiet_mailbox_outlasts_the_reply_timeout(self):
+        try:
+            import gevent
+        except ImportError:
+            self.skipTest("gevent isn't installed")
+
+        class Sock:
+            timeout = 0.05   # the reply timeout, shorter than the IDLE
+
+            def gettimeout(self):
+                return self.timeout
+
+            def settimeout(self, value):
+                self.timeout = value
+
+        class Mail:
+            sock = Sock()
+            lines = [b"+ idling\r\n"]
+
+            def _new_tag(self):
+                return b"A1"
+
+            def send(self, data):
+                pass
+
+            def readline(self):
+                if self.lines:
+                    return self.lines.pop(0)
+                if self.sock.timeout is not None:
+                    raise socket.timeout("The read operation timed out")
+                gevent.sleep(1)   # a quiet mailbox
+                return b""
+
+        mail = Mail()
+        self.assertEqual(idle_wait(mail, 0.2), (b"A1", 0))
+        self.assertEqual(mail.sock.timeout, 0.05)
 
 
 class MailHostTest(unittest.TestCase):
@@ -186,6 +233,92 @@ class ProvisionTest(unittest.TestCase):
             f.add({"username": "u1", "email": "u1@example.com", "password": "p1"})
             self.assertEqual([u["username"] for u in load_users(path)], ["u1", "u2"])
             self.assertEqual(Path(path).stat().st_mode & 0o777, 0o600)
+
+
+class LoadMixTest(unittest.TestCase):
+    def test_load_mix_sizes(self):
+        rng = random.Random(5)
+        sizes = [len(messages.build(rng, sender="a@example.com", recipient="b@example.com",
+                                    mix=messages.LOAD_MIX, date="Mon, 1 Dec 2026 00:00:00 +0000",
+                                    message_id="<x@loadgen.test>")) for _ in range(300)]
+        big = [s for s in sizes if s > 1_300_000]
+        self.assertTrue(all(s < 1_500_000 for s in big))
+        self.assertAlmostEqual(len(big) / 300, 0.05, delta=0.04)
+        self.assertAlmostEqual(sum(s < 10_000 for s in sizes) / 300, 0.70, delta=0.08)
+
+    def test_pick_covers_the_mix(self):
+        self.assertEqual(messages.pick(random.Random(1), ((1.0, 10, False),)), (10, False))
+
+
+class ScheduleTest(unittest.TestCase):
+    def test_on_time_and_late(self):
+        s = Schedule(0.05)
+        self.assertLess(s.wait(), 0.02)  # sleeps until the start; only sleep overshoot counts
+        s.advance(0.01)
+        time.sleep(0.05)  # the previous request ran long
+        self.assertGreaterEqual(s.wait(), 0.03)
+
+    def test_schedule_does_not_drift_with_slow_requests(self):
+        s = Schedule(0)
+        start = s.next
+        for _ in range(3):
+            s.wait()
+            s.advance(0.01)
+            time.sleep(0.02)
+        self.assertAlmostEqual(s.next - start, 0.03, places=6)
+
+
+class RawLogTest(unittest.TestCase):
+    def test_rows(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = RawLog(d)
+            log.on_request("SMTP", "send", 12.3456, 4096, None,
+                           {"started": 1700000000.5, "user": "SMTPSender", "late_ms": 2.5})
+            failure = r.SMTPFailure(r.RATE_LIMITED, 421, "4.7.0 too many connections")
+            log.on_request("SMTP", "connect", 3.0, 0, failure,
+                           {"started": 1700000001.0, "user": "SMTPSender", "error_class": failure.error_class})
+            log.close()
+            with open(log.path, newline="") as f:
+                rows = list(csv.DictReader(f))
+            self.assertEqual(tuple(rows[0]), RAW_COLUMNS)
+            self.assertEqual(rows[0]["response_ms"], "12.346")
+            self.assertEqual(rows[0]["late_ms"], "2.500")
+            self.assertEqual((rows[0]["ok"], rows[0]["bytes"]), ("1", "4096"))
+            self.assertEqual((rows[1]["ok"], rows[1]["error_class"]), ("0", "rate_limited"))
+            self.assertTrue(os.path.basename(log.path).startswith("requests-"))
+
+
+class IMAPParseTest(unittest.TestCase):
+    def test_folder_names(self):
+        data = [b'(\\HasNoChildren) "/" "INBOX"', b'(\\HasNoChildren) "/" Archive',
+                b'(\\Noselect \\HasChildren) "/" "Lists"', b'() "/" "Sent Items"',
+                (b'() "/" {9}', b"My Folder")]
+        self.assertEqual(folder_names(data), ["INBOX", "Archive", "Sent Items", "My Folder"])
+
+    def test_fetched_uids(self):
+        data = [(b"1 (UID 41 FLAGS () BODY[HEADER.FIELDS (SUBJECT)] {9}", b"Subject\r\n"), b")",
+                (b"2 (UID 42 FLAGS (\\Seen) BODY[...] {3}", b"abc"), b")",
+                (b"2 (UID 42 FLAGS (\\Seen) BODY[...] {3}", b"abc"), b")"]
+        self.assertEqual(fetched_uids(data), [b"41", b"42"])
+
+    def test_quote(self):
+        self.assertEqual(quote('Sent "x"'), '"Sent \\"x\\""')
+
+
+class SessionSettingsTest(unittest.TestCase):
+    def test_defaults(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(config.send_interval(), 60.0)
+            self.assertEqual(config.think_time(), (30.0, 90.0))
+            self.assertEqual(config.session_minutes(), 15.0)
+            self.assertEqual(config.signin_interval(), 10.0)
+
+    def test_bad_values_stop(self):
+        for env in ({"LOAD_TEST_SEND_INTERVAL": "0"}, {"LOAD_TEST_THINK_MIN": "fast"},
+                    {"LOAD_TEST_THINK_MIN": "50", "LOAD_TEST_THINK_MAX": "10"}):
+            with self.subTest(env=env), mock.patch.dict(os.environ, env, clear=True):
+                with self.assertRaises(config.ConfigError):
+                    config.check()
 
 
 if __name__ == "__main__":

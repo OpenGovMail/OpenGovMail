@@ -1,134 +1,264 @@
-# imap_tester.py - IMAP load test over TLS on port 993
+# imap_tester.py - Read and sign-in sessions over IMAP on port 993
 import imaplib
-import socket
-import ssl
+import logging
+import random
+import time
 
-from locust import User, between, tag, task
+from locust import User, constant, tag, task
 
 import config
-from reporting import timed
+import messages
+from imap_util import (IMAPFailure, failure_from_exception, fetched_uids, folder_names,
+                       idle_done, idle_wait, literal_bytes, ok, quote)
+from reporting import Schedule, timed
 from user_manager import TestUserManager
 
+logger = logging.getLogger(__name__)
 
-class IMAPFailure(Exception):
-    """A failed IMAP request, with an error class like SMTP failures have.
-
-    rejected    the server answered NO, for example a failed LOGIN
-    protocol    the server answered BAD or something unexpected
-    timeout     the server didn't answer within LOAD_TEST_TIMEOUT
-    connection  the connection was refused, reset or closed
-    tls         the TLS handshake or certificate check failed
-    """
-
-    def __init__(self, error_class, detail):
-        self.error_class = error_class
-        super().__init__(f"{error_class}: {' '.join(str(detail).split())}")
-
-
-def failure_from_exception(exc):
-    if isinstance(exc, IMAPFailure):
-        return exc
-    if isinstance(exc, imaplib.IMAP4.abort):
-        return IMAPFailure("connection", exc)
-    if isinstance(exc, imaplib.IMAP4.error):
-        # imaplib raises "<CMD> command error: BAD ..." for a BAD reply and
-        # "command <CMD> illegal in state ..." for a client mistake. A refused
-        # LOGIN (NO) is raised with only the server's text.
-        arg = exc.args[0] if exc.args else ""
-        text = arg.decode("utf-8", "replace") if isinstance(arg, bytes) else str(exc)
-        if "command error" in text or "illegal in state" in text:
-            return IMAPFailure("protocol", text)
-        return IMAPFailure("rejected", f"LOGIN NO {text}")
-    if isinstance(exc, (socket.timeout, TimeoutError)):
-        return IMAPFailure("timeout", str(exc) or "no reply in time")
-    if isinstance(exc, ssl.SSLError):
-        return IMAPFailure("tls", exc)
-    if isinstance(exc, OSError):
-        return IMAPFailure("connection", exc)
-    return IMAPFailure("protocol", f"{type(exc).__name__}: {exc}")
+# What a mail app does after each think time, and how often. Change them here;
+# README.md lists them.
+READ_ACTIONS = {
+    "fetch_headers": 40,  # headers of the newest NEWEST messages
+    "fetch_body": 20,     # one whole message from the newest BODY_FROM
+    "status": 15,         # STATUS of every folder
+    "list": 10,           # LIST of every folder
+    "search": 5,          # SEARCH SUBJECT for a word
+    "flag": 7,            # set or clear \Seen or \Flagged on one message
+    "move": 3,            # move one message to ARCHIVE
+}
+NEWEST = 20
+BODY_FROM = 50
+ARCHIVE = "Archive"
+HEADER_ITEMS = "(UID FLAGS RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE MESSAGE-ID)])"
+FLAG_CHANGES = (("+FLAGS", r"(\Seen)"), ("-FLAGS", r"(\Seen)"), ("+FLAGS", r"(\Flagged)"), ("-FLAGS", r"(\Flagged)"))
 
 
-def ok(response, command):
-    """Raise IMAPFailure unless an imaplib (type, data) response is OK."""
-    typ, data = response
-    if typ != "OK":
-        detail = b" ".join(d for d in data if isinstance(d, bytes)).decode("utf-8", "replace")
-        raise IMAPFailure("rejected" if typ == "NO" else "protocol", f"{command} {typ} {detail}")
-    return data
+def sign_in(user, ctx):
+    """Connect over TLS and LOGIN, reported as connect and login. Returns the connection."""
+    env = user.environment
+    with timed(env, "IMAP", "connect", failure_from_exception, ctx):
+        mail = imaplib.IMAP4_SSL(user.mail_host, config.IMAP_PORT, ssl_context=user.tls, timeout=user.timeout)
+    try:
+        with timed(env, "IMAP", "login", failure_from_exception, ctx):
+            ok(mail.login(user.account["email"], user.account["password"]), "LOGIN")
+    except BaseException:
+        close(mail)
+        raise
+    return mail
 
 
-class IMAPLoadTester(User):
-    """Reads mail over IMAP on port 993, one connection per task."""
+def sign_out(user, mail, ctx):
+    with timed(user.environment, "IMAP", "logout", failure_from_exception, ctx):
+        typ, _ = mail.logout()  # also closes the connection
+        if typ not in ("BYE", "OK"):
+            raise IMAPFailure("protocol", f"LOGOUT {typ}")
 
-    wait_time = between(2, 8)
-    weight = 2
+
+def close(mail):
+    try:
+        mail.shutdown()
+    except OSError:
+        pass
+
+
+class _IMAPUser(User):
+    abstract = True
+    wait_time = constant(0)
 
     def on_start(self):
         self.mail_host = config.mail_host(self.host)
         self.tls = config.tls_context()
         self.timeout = config.timeout()
-        self.user_account = TestUserManager().get_random_user()
+        self.account = TestUserManager().get_random_user()
+        self.rng = random.Random()
 
-    def _open(self):
-        mail = imaplib.IMAP4_SSL(
-            self.mail_host, config.IMAP_PORT, ssl_context=self.tls, timeout=self.timeout
-        )
+
+class IMAPReader(_IMAPUser):
+    """
+    A mail app that stays signed in.
+
+    It signs in, lists the folders and opens the inbox, then waits in IDLE for
+    LOAD_TEST_THINK_MIN to LOAD_TEST_THINK_MAX seconds between actions chosen
+    from READ_ACTIONS. When IDLE reports new mail, it fetches the new headers.
+    After about LOAD_TEST_SESSION_MINUTES it signs out, and signs back in after
+    one more think time. Action times follow a schedule, so a slow server makes
+    them late instead of fewer.
+    """
+
+    weight = 2
+
+    def on_start(self):
+        super().on_start()
+        self.think = config.think_time()
+        self.session_seconds = config.session_minutes() * 60
+        self.archive = False
+        self.mail = None
+        self.uids = []
+        self.folders = ["INBOX"]
+
+    def _think(self):
+        return self.rng.uniform(*self.think)
+
+    @tag("imap")
+    @task
+    def read_mail(self):
+        schedule = Schedule(self.rng.uniform(0, self.think[1]))
+        while True:
+            late = schedule.wait()
+            try:
+                self._session(schedule, late)
+            except IMAPFailure:
+                pass  # already reported; sign in again at the next scheduled time
+            finally:
+                if self.mail is not None:
+                    close(self.mail)
+                    self.mail = None
+            schedule.advance(self._think())
+
+    def _ctx(self, late):
+        return {"user": "IMAPReader", "late_ms": late * 1000}
+
+    def _session(self, schedule, late):
+        ctx = self._ctx(late)
+        self.mail = mail = sign_in(self, ctx)
+        self._list(mail, ctx)
+        self._prepare_archive(mail)
+        with timed(self.environment, "IMAP", "select", failure_from_exception, ctx) as result:
+            ok(mail.select("INBOX"), "SELECT")
+            self.uids = ok(mail.uid("SEARCH", "ALL"), "UID SEARCH")[0].split()
+            result["length"] = len(self.uids)
+
+        ends = time.monotonic() + self.rng.expovariate(1 / self.session_seconds)
+        names, weights = list(READ_ACTIONS), list(READ_ACTIONS.values())
+        while time.monotonic() < ends:
+            schedule.advance(self._think())
+            new = self._idle(mail, schedule.remaining(), ctx)
+            ctx = self._ctx(max(0.0, -schedule.remaining()))
+            if new:
+                self._fetch_new(mail, ctx)
+            getattr(self, "_" + self.rng.choices(names, weights)[0])(mail, ctx)
+        sign_out(self, mail, ctx)
+        self.mail = None
+
+    def _idle(self, mail, seconds, ctx):
+        """IDLE until the next action. Only DONE until the server's OK is timed, as idle."""
+        if seconds < 1:
+            return 0  # running late: go straight to the next action
         try:
-            ok(mail.login(self.user_account["email"], self.user_account["password"]), "LOGIN")
-        except BaseException:
-            mail.shutdown()
-            raise
-        return mail
+            idle_tag, new = idle_wait(mail, seconds)
+        except Exception as e:  # noqa: BLE001 - classified and reported below
+            failure = failure_from_exception(e)
+            with timed(self.environment, "IMAP", "idle", failure_from_exception, ctx):
+                raise failure from e
+        with timed(self.environment, "IMAP", "idle", failure_from_exception, ctx):
+            idle_done(mail, idle_tag)
+        return new
 
-    def _session(self, name, work):
-        """Report the connection and LOGIN as "login", then work(mail) and LOGOUT as name."""
-        mail = None
-        try:
-            with timed(self.environment, "IMAP", "login", failure_from_exception):
-                mail = self._open()
-            with timed(self.environment, "IMAP", name, failure_from_exception) as result:
-                result["length"] = work(mail)
-                typ, _ = mail.logout()  # also closes the connection
-                mail = None
-                if typ not in ("BYE", "OK"):
-                    raise IMAPFailure("protocol", f"LOGOUT {typ}")
-        except IMAPFailure:
-            pass  # already reported
-        finally:
-            if mail is not None:
-                try:
-                    mail.shutdown()
-                except OSError:
-                    pass
+    def _prepare_archive(self, mail):
+        """Create the folder that moves go to, once, without timing it."""
+        if self.archive:
+            return
+        if ARCHIVE not in self.folders:
+            try:
+                ok(mail.create(quote(ARCHIVE)), "CREATE")
+                self.folders.append(ARCHIVE)
+            except (IMAPFailure, imaplib.IMAP4.error) as e:
+                if "ALREADYEXISTS" not in str(e).upper():
+                    logger.warning("Can't create %s for %s, so it won't move messages: %s",
+                                   ARCHIVE, self.account["username"], e)
+                    return
+        self.archive = True
 
-    @tag("imap")
-    @task(5)
-    def check_inbox(self):
-        def work(mail):
-            ok(mail.select("INBOX", readonly=True), "SELECT")
-            ids = ok(mail.search(None, "ALL"), "SEARCH")[0].split()
-            return len(ids)
+    def _newest(self, count):
+        return self.uids[-count:]
 
-        self._session("check_inbox", work)
+    def _fetch_new(self, mail, ctx):
+        last = self.uids[-1].decode() if self.uids else "0"
+        with timed(self.environment, "IMAP", "fetch_new", failure_from_exception, ctx) as result:
+            data = ok(mail.uid("FETCH", f"{int(last) + 1}:*", HEADER_ITEMS), "UID FETCH")
+            result["length"] = literal_bytes(data)
+        self.uids.extend(u for u in fetched_uids(data) if u not in self.uids)
 
-    @tag("imap")
-    @task(3)
-    def list_folders(self):
-        self._session("list_folders", lambda mail: len(ok(mail.list(), "LIST")))
+    def _fetch_headers(self, mail, ctx):
+        newest = self._newest(NEWEST)
+        if not newest:
+            return self._list(mail, ctx)
+        with timed(self.environment, "IMAP", "fetch_headers", failure_from_exception, ctx) as result:
+            data = ok(mail.uid("FETCH", b",".join(newest).decode(), HEADER_ITEMS), "UID FETCH")
+            result["length"] = literal_bytes(data)
 
-    @tag("imap")
-    @task(2)
-    def fetch_recent_messages(self):
-        """Fetch the newest 5 messages in the inbox."""
+    def _fetch_body(self, mail, ctx):
+        newest = self._newest(BODY_FROM)
+        if not newest:
+            return self._list(mail, ctx)
+        uid = self.rng.choice(newest).decode()
+        with timed(self.environment, "IMAP", "fetch_body", failure_from_exception, ctx) as result:
+            data = ok(mail.uid("FETCH", uid, "(UID BODY.PEEK[])"), "UID FETCH")
+            result["length"] = literal_bytes(data)
 
-        def work(mail):
-            ok(mail.select("INBOX", readonly=True), "SELECT")
-            ids = ok(mail.search(None, "ALL"), "SEARCH")[0].split()
-            size = 0
-            for msg_id in ids[-5:]:
-                for part in ok(mail.fetch(msg_id, "(RFC822)"), "FETCH"):
-                    if isinstance(part, tuple):
-                        size += len(part[1])
-            return size
+    def _status(self, mail, ctx):
+        with timed(self.environment, "IMAP", "status", failure_from_exception, ctx) as result:
+            for folder in self.folders:
+                ok(mail.status(quote(folder), "(MESSAGES UNSEEN UIDNEXT)"), "STATUS")
+            result["length"] = len(self.folders)
 
-        self._session("fetch_messages", work)
+    def _list(self, mail, ctx):
+        with timed(self.environment, "IMAP", "list", failure_from_exception, ctx) as result:
+            self.folders = folder_names(ok(mail.list(), "LIST")) or ["INBOX"]
+            result["length"] = len(self.folders)
+
+    def _search(self, mail, ctx):
+        word = self.rng.choice(messages.WORDS)
+        with timed(self.environment, "IMAP", "search", failure_from_exception, ctx) as result:
+            data = ok(mail.uid("SEARCH", "SUBJECT", quote(word)), "UID SEARCH")
+            result["length"] = len(data[0].split()) if data and data[0] else 0
+
+    def _flag(self, mail, ctx):
+        newest = self._newest(BODY_FROM)
+        if not newest:
+            return self._list(mail, ctx)
+        uid = self.rng.choice(newest).decode()
+        op, flags = self.rng.choice(FLAG_CHANGES)
+        with timed(self.environment, "IMAP", "flag", failure_from_exception, ctx):
+            ok(mail.uid("STORE", uid, op, flags), "UID STORE")
+
+    def _move(self, mail, ctx):
+        """Raven has no MOVE, so do what mail apps do without it: COPY, mark \\Deleted, UID EXPUNGE."""
+        newest = self._newest(BODY_FROM)
+        if not self.archive or not newest:
+            return self._flag(mail, ctx)
+        uid = self.rng.choice(newest)
+        with timed(self.environment, "IMAP", "move", failure_from_exception, ctx):
+            ok(mail.uid("COPY", uid.decode(), quote(ARCHIVE)), "UID COPY")
+            ok(mail.uid("STORE", uid.decode(), "+FLAGS.SILENT", r"(\Deleted)"), "UID STORE")
+            ok(mail.xatom("UID", "EXPUNGE", uid.decode()), "UID EXPUNGE")
+        self.uids.remove(uid)
+
+
+class IMAPSignIn(_IMAPUser):
+    """
+    Signs in and out every LOAD_TEST_SIGNIN_INTERVAL seconds, on a fixed schedule.
+
+    Each sign-in checks the password with ThunderID, so this measures ThunderID
+    behind Raven on its own.
+    """
+
+    weight = 1
+
+    @tag("signin")
+    @task
+    def sign_in_repeatedly(self):
+        interval = config.signin_interval()
+        schedule = Schedule(self.rng.uniform(0, interval))
+        while True:
+            late = schedule.wait()
+            schedule.advance(interval)
+            ctx = {"user": "IMAPSignIn", "late_ms": late * 1000}
+            try:
+                mail = sign_in(self, ctx)
+            except IMAPFailure:
+                continue
+            try:
+                sign_out(self, mail, ctx)
+            except IMAPFailure:
+                close(mail)
