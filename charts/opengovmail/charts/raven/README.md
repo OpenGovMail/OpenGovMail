@@ -64,9 +64,9 @@ The defaults are the subchart's own. [Values the OpenGovMail chart sets](#values
 | `tls.certManagerKeys` | bool | `false` | Set to `true` when the Secret has cert-manager's `tls.crt` and `tls.key` keys. The chart then mounts them as the `fullchain.pem` and `privkey.pem` files that Raven reads. |
 | `tls.mountPath` | string | `/certs` | Where the certificate is mounted |
 | `thunder.host` | string | `""` | ThunderID host that checks passwords. Empty uses the host of `global.thunder.url`, or else `global.domain`. |
-| `thunder.port` | int | `8090` | ThunderID port that checks passwords |
+| `thunder.port` | int | `8090` | ThunderID port that checks passwords. Used only when `thunder.host` is set or `global.thunder.url` is empty. Otherwise Raven uses the port of `global.thunder.url`, or 443 when the URL has none. |
 | `thunder.publicHost` | string | `""` | ThunderID host in OAuth tokens, which Raven checks the tokens' issuer against. Empty uses the host of `global.thunder.url`, or else `global.domain`. |
-| `thunder.publicPort` | int | `8090` | ThunderID port in OAuth tokens |
+| `thunder.publicPort` | int | `8090` | ThunderID port in OAuth tokens. Used only when `thunder.publicHost` is set or `global.thunder.url` is empty. Otherwise Raven uses the port of `global.thunder.url`, or 443 when the URL has none. |
 | `thunder.audience` | string | `EMAIL_APP` | Audience that OAuth tokens must have |
 | `thunder.idpSecretName` | string | `""` | Secret with the `clientSecret` and `directAuthSecret` keys, which Raven uses to sign in to ThunderID. Set both secrets at install time with `global.ravenIdp.clientSecret` and `global.ravenIdp.directAuthSecret`. Empty starts Raven without them, and sign-in fails. |
 | `thunder.idpClientId` | string | `RAVEN_SYSTEM` | ThunderID application that Raven signs in as. `global.ravenIdp.clientId` takes precedence. |
