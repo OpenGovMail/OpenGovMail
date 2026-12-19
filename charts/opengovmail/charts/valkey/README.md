@@ -58,7 +58,15 @@ networkPolicy:
           app.kubernetes.io/name: rspamd
 ```
 
-The policy takes effect only if your cluster's network plugin enforces NetworkPolicy.
+The policy takes effect only if your cluster's network plugin enforces NetworkPolicy. It also always admits the chart's `helm test` pod, so the test passes with the policy on.
+
+## Test
+
+`helm test` runs a pod that sends `PING` to Valkey with `valkey-cli`, using the chart's Valkey image. The test fails if Valkey doesn't reply `PONG`.
+
+```bash
+helm test opengovmail -n mail
+```
 
 ## Dependencies
 
