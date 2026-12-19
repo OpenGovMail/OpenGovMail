@@ -3,7 +3,7 @@ name: tuwunel
 description: Tuwunel Matrix homeserver, signing users in through ThunderID
 type: application
 version: 0.1.0
-appVersion: "v2.0.0"
+appVersion: "v2.1.1"
 keywords:
   - matrix
   - tuwunel
