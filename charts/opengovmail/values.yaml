@@ -5,6 +5,11 @@ global:
   # Stable, release-independent Service names so vendored subchart configs resolve
   # in-cluster (postfix main.cf points at these). Each service chart must create a
   # Service with the matching name.
+  # Whether Rspamd runs. Keep it equal to rspamd.enabled: Postfix can't read
+  # rspamd.enabled, so it reads this to list Rspamd as a milter. The render
+  # fails if the two differ.
+  rspamd:
+    enabled: false
   serviceNames:
     raven: raven
     rspamd: rspamd

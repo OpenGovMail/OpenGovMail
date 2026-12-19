@@ -41,7 +41,8 @@ Give secrets on the command line. Do not put them in the values file. Read [Secr
 
 | Field | Description | Example |
 |---|---|---|
-| `rspamd.enabled` | Run Rspamd and check incoming mail with it. | `false` |
+| `rspamd.enabled` | Run Rspamd and check incoming mail with it. Set `global.rspamd.enabled` to the same value. | `false` |
+| `global.rspamd.enabled` | Whether Postfix sends mail through Rspamd. Postfix can't read `rspamd.enabled`, so it reads this instead. The render fails if it differs from `rspamd.enabled`. | `false` |
 | `unbound.enabled` | Run Unbound, a DNS resolver for Rspamd's blocklist lookups. | `false` |
 | `valkey.enabled` | Run Valkey, Rspamd's storage. | `false` |
 | `valkey.networkPolicy.enabled` | Create a NetworkPolicy that limits which pods can connect to Valkey. Needs a network plugin that enforces NetworkPolicy. | `false` |

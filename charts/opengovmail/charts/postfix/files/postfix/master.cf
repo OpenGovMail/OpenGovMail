@@ -147,7 +147,7 @@ submission inet  n       -       n       -       -       smtpd
     -o smtpd_tls_auth_only=yes
 {{- end }}
     -o smtpd_relay_restrictions=permit_sasl_authenticated,reject
-    -o smtpd_milters=inet:{{ .Values.global.serviceNames.rspamd }}:11332,inet:{{ .Values.global.serviceNames.opendkim }}:8891
+    -o smtpd_milters={{ include "postfix.milters" . }}
 # In-cluster relay for apps such as Nextcloud. No hostPort, so only pods reach it.
 # No STARTTLS: the certificate names the public host, not this Service.
 # ponytail: any pod can relay here; add a NetworkPolicy if the cluster runs untrusted workloads.

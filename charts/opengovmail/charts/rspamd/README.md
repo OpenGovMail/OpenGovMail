@@ -12,13 +12,14 @@ This chart requires:
 
 ## Installation
 
-Basic installation with all dependencies:
+Basic installation with all dependencies. Set `global.rspamd.enabled` to the same value as `rspamd.enabled`: Postfix reads it to send mail through Rspamd, and the render fails if the two differ.
 
 ```bash
 helm upgrade --install opengovmail ./charts/opengovmail \
   --set valkey.enabled=true \
   --set unbound.enabled=true \
   --set rspamd.enabled=true \
+  --set global.rspamd.enabled=true \
   --set-string 'rspamd.webui.password=$2$...'   # hash from `rspamadm pw`, see Web UI Access
 ```
 
@@ -58,6 +59,7 @@ For custom dependency endpoints:
 ```bash
 helm upgrade --install opengovmail ./charts/opengovmail \
   --set rspamd.enabled=true \
+  --set global.rspamd.enabled=true \
   --set 'rspamd.dependencies.valkey.host=custom-valkey' \
   --set 'rspamd.dependencies.unbound.host=custom-unbound' \
   --set 'rspamd.dependencies.clamav.host=external-clamav'

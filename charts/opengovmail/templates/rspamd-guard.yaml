@@ -1,0 +1,8 @@
+{{- /* Postfix lists Rspamd as a milter from global.rspamd.enabled, because a
+subchart can't read rspamd.enabled. Fails the render when the two differ, so
+Postfix never skips a running Rspamd or calls one that isn't installed. */}}
+{{- $rspamd := (.Values.rspamd).enabled | default false }}
+{{- $global := ((.Values.global).rspamd).enabled | default false }}
+{{- if ne $rspamd $global }}
+  {{- fail (printf "rspamd.enabled is %v but global.rspamd.enabled is %v. Set both to the same value: Postfix reads global.rspamd.enabled to send mail through Rspamd." $rspamd $global) }}
+{{- end }}
