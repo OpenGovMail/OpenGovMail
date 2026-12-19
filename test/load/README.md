@@ -2,13 +2,15 @@
 
 This load test sends mail and reads mailboxes on an OpenGovMail server with [Locust](https://locust.io/), so you can see how the server behaves under load. It signs in as users that already exist on the server and checks every reply. A request counts as successful only when the server gives the reply a working mail app expects.
 
-The test has three kinds of Locust user. Each behaves like a mail app:
+The test has five kinds of Locust user. The first three behave like mail apps, and the last two like other mail servers sending to yours:
 
 | User | Tag | What it does | Requests it reports |
 |---|---|---|---|
 | `SMTPSender` | `smtp` | Sends one message every `LOAD_TEST_SEND_INTERVAL` seconds, each on its own connection to port 587, to one random test user | `connect`, `starttls`, `auth`, `data`, and `send` for the whole session |
 | `IMAPReader` | `imap` | Stays signed in on port 993. It waits in IDLE between actions, fetches new mail when IDLE reports it, and signs out and back in from time to time | `connect`, `login`, `list`, `select`, `idle`, `fetch_new`, the actions below, `logout` |
 | `IMAPSignIn` | `signin` | Signs in and out every `LOAD_TEST_SIGNIN_INTERVAL` seconds. Each sign-in checks the password with ThunderID, so this measures ThunderID on its own | `connect`, `login`, `logout` |
+| `InboundSender` | `inbound` | Sends one message every `LOAD_TEST_INBOUND_INTERVAL` seconds to port 25, as another mail server would: from `inbound@loadgen.test`, without signing in, with STARTTLS when the server offers it. Each message goes to a mailbox a `DeliveryWatcher` is watching | `connect`, `starttls`, `data`, and `session` for the whole session, all of type `INBOUND` |
+| `DeliveryWatcher` | `inbound` | Stays signed in to one mailbox on port 993 and records when each message from an `InboundSender` arrives in it | `connect`, `login`, `select`, `watch`, and `delivery` of type `INBOUND` for each message |
 
 After each think time, an `IMAPReader` does one of these actions. The shares are in `READ_ACTIONS` in `imap_tester.py`:
 
@@ -26,7 +28,7 @@ Messages are 70% about 4 KB, 25% about 40 KB and 5% with a 1 MB attachment. Each
 
 Every user keeps to a fixed schedule. If a request runs long, the next one starts late instead of being skipped, and the lateness is logged with it. A server that slows down therefore can't lower the load or hide slow requests.
 
-A failed step is reported on that step and on `send`, so Locust's `Aggregated` row counts it twice. The raw log below has one row per request, for exact numbers.
+A failed step is reported on that step and on `send` or `session`, so Locust's `Aggregated` row counts it twice. The raw log below has one row per request, for exact numbers.
 
 ## Before you begin
 
@@ -101,6 +103,8 @@ The mail server comes from Locust's `--host` option. Everything else comes from 
 | `LOAD_TEST_THINK_MIN`, `LOAD_TEST_THINK_MAX` | `30`, `90` | Range of seconds an `IMAPReader` waits in IDLE between actions |
 | `LOAD_TEST_SESSION_MINUTES` | `15` | Average minutes an `IMAPReader` stays signed in before it signs out and back in |
 | `LOAD_TEST_SIGNIN_INTERVAL` | `10` | Seconds between sign-ins from one `IMAPSignIn` |
+| `LOAD_TEST_INBOUND_INTERVAL` | `60` | Seconds between messages from one `InboundSender` |
+| `LOAD_TEST_LOSS_SECONDS` | `60` | Seconds after the server accepts a message on port 25 by which it must be in the inbox, or it counts as lost |
 | `LOAD_TEST_RAW_DIR` | `results/raw` in this folder | Where the raw request log goes |
 
 The test always verifies the server's certificate and hostname, and you can't turn that off. Connect with the hostname on the certificate. If the load generator can't resolve it, add it to `/etc/hosts`.
@@ -118,7 +122,7 @@ LOAD_TEST_CA_FILE=<path to ca.pem> locust -f locustfile.py \
   --csv results/run --html results/run.html
 ```
 
-Locust shares the users among `SMTPSender`, `IMAPReader` and `IMAPSignIn` by their weights, 3, 2 and 1. To run some of them only, name them after the options, for example `IMAPReader`, or add `--tags smtp`, `--tags imap` or `--tags signin`.
+Locust shares the users among `SMTPSender`, `IMAPReader`, `IMAPSignIn`, `InboundSender` and `DeliveryWatcher` by their weights, 3, 2, 1, 2 and 1. To run some of them only, name them after the options, for example `IMAPReader`, or add `--tags smtp`, `--tags imap`, `--tags signin` or `--tags inbound`.
 
 To use the web UI instead, leave out `--headless`, `--users`, `--spawn-rate` and `--run-time`, and open `http://localhost:8089`.
 
@@ -137,8 +141,26 @@ Locust exits with status 1 if any request failed. Each failure starts with its e
 | `tls` | The TLS handshake or the certificate check failed |
 | `rejected` | IMAP only: the server answered `NO`, such as for a wrong password |
 | `protocol` | Any other unexpected reply |
+| `lost` | `delivery` only: the server accepted a message on port 25, but it wasn't in the inbox within `LOAD_TEST_LOSS_SECONDS` |
+| `duplicate` | `delivery` only: the same message was stored in the inbox twice |
 
 A rate-limit or greylisting reply is a failure, because a mail app would have to retry. The rate the server can sustain is the rate it reaches without them.
+
+### Inbound delivery and lost mail
+
+`delivery` is the time from the start of an `InboundSender` session on port 25 until the `DeliveryWatcher` sees the message in the inbox. It covers the whole path: Postfix, Rspamd, OpenDKIM checks and storage in Raven. Each message carries a unique token in an `X-Load-Test-Token` header, so the watcher matches it to its send. Only messages the server accepted with `250` are timed.
+
+One lost message makes the run fail, because mail the server accepted must never disappear. A message still on its way when the test stops counts neither as delivered nor as lost; the log gives how many there were. Keep the senders running at least `LOAD_TEST_LOSS_SECONDS` longer than the part of the run you judge, or ignore the last minute of sends.
+
+How the watcher sees new mail affects the times:
+
+- **IDLE:** the watcher waits in IDLE and fetches the token of each new message as soon as the server reports it. Raven checks for new mail every 0.5 seconds during IDLE, so delivery times include up to about 0.55 seconds, 0.28 seconds on average, of waiting for that check.
+- **Renewal:** the watcher ends IDLE and checks for new mail every 10 seconds. Raven takes the message count when IDLE starts, so a message stored just before that raises no new-mail report; the renewal finds it, up to 10 seconds late.
+- **NOOP:** if the server doesn't offer IDLE, the watcher polls with NOOP every second instead, and logs a warning. Times then include up to a second of polling.
+
+Each watcher in IDLE adds a few database queries a second to Raven, so watch tens of mailboxes, not thousands. Watcher number n in each Locust process takes the nth user in `users.csv`, and senders only send tracked mail to mailboxes watched in their own process.
+
+All the mail comes from the load generator's address on port 25, so that address needs to be exempt from Postfix's client limits, as for seeding.
 
 ### The raw request log
 
@@ -148,16 +170,17 @@ Each Locust process writes every request to its own CSV file in `results/raw/`, 
 |---|---|
 | `started` | When the request started, in Unix seconds |
 | `user` | The Locust user class that made it |
-| `type`, `name` | `SMTP` or `IMAP`, and the request name from the tables above |
+| `type`, `name` | `SMTP`, `IMAP` or `INBOUND`, and the request name from the tables above |
 | `response_ms` | How long the server took, in milliseconds |
 | `late_ms` | How late the request started against its schedule, in milliseconds. Add it to `response_ms` for the time a user would have waited |
 | `bytes` | Bytes sent or fetched |
 | `ok` | `1` for success, `0` for failure |
 | `error_class`, `error` | For a failure, the error class and the message |
+| `detail` | For `INBOUND` requests, the message's token, to follow one message from its send to its delivery |
 
 ## Run the unit tests
 
-The unit tests check how replies are classified, how settings are read, the message mix, the schedule, the raw log and IMAP parsing. They need only Python:
+The unit tests check how replies are classified, how settings are read, the message mix, the schedule, the raw log, IMAP parsing and how deliveries are matched to their sends. They need only Python:
 
 ```bash
 python3 -m unittest -v

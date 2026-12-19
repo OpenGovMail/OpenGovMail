@@ -77,7 +77,7 @@ class Schedule:
 
 
 RAW_COLUMNS = ("started", "user", "type", "name", "response_ms", "late_ms",
-               "bytes", "ok", "error_class", "error")
+               "bytes", "ok", "error_class", "error", "detail")
 
 
 class RawLog:
@@ -86,8 +86,8 @@ class RawLog:
 
     Locust's own CSV includes the warm-up and rounds the times. This file keeps
     the wall-clock start (Unix seconds), the exact response time in ms, how late
-    the request started against its schedule, and the error class of a failure,
-    for the analysis script to use.
+    the request started against its schedule, the error class of a failure, and
+    a detail such as an inbound message's token, for the analysis script to use.
     """
 
     def __init__(self, directory):
@@ -112,6 +112,7 @@ class RawLog:
             0 if exception else 1,
             ctx.get("error_class", "") if exception else "",
             str(exception) if exception else "",
+            ctx.get("detail", ""),
         )
         with self.lock:
             self.writer.writerow(row)
