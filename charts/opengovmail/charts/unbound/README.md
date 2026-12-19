@@ -46,8 +46,6 @@ Service on its configured port. The test fails if the DNS lookup fails.
 To check DNS resolution and blocklist lookups manually, run these commands
 from any pod in the namespace that has `dig` installed:
 
-From any pod in the namespace:
-
 ```bash
 # A normal lookup
 dig @<release-name>-unbound example.com
