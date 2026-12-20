@@ -41,7 +41,7 @@ data:
   "inboundAuthConfig" (list (dict
     "type" "oauth2"
     "config" (dict
-      "redirectUris" (list (printf "https://%s/_matrix/client/unstable/login/sso/callback/%s" $host $oidc.clientId))
+      "redirectUris" (list (printf "https://%s/_tuwunel/sso/callback/%s" $host $oidc.clientId))
       "grantTypes" (list "authorization_code")
       "responseTypes" (list "code")
       "pkceRequired" true
