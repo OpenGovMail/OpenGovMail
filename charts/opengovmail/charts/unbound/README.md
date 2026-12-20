@@ -34,7 +34,17 @@ Unbound runs as the image's `unbound` user (UID 101, GID 102) from the start, wi
 
 ## Test it
 
-From any pod in the namespace:
+Run the Helm test after installing the chart:
+
+```bash
+helm test <release-name> -n <namespace> --logs
+```
+
+The test uses a BusyBox pod to resolve `example.com` through the Unbound
+Service on its configured port. The test fails if the DNS lookup fails.
+
+To check DNS resolution and blocklist lookups manually, run these commands
+from any pod in the namespace that has `dig` installed:
 
 ```bash
 # A normal lookup
