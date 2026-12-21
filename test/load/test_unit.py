@@ -4,10 +4,13 @@ import socket
 import ssl
 import tempfile
 import unittest
+from email import message_from_bytes, policy
 from pathlib import Path
 
 import config
 import smtp_replies as r
+from provision_users import UsersFile, new_password
+from seed_mailboxes import SIZE_MIX, average_size, build_message
 from user_manager import load_users
 
 
@@ -129,6 +132,60 @@ class LoadUsersTest(unittest.TestCase):
     def test_blank_password_stops(self):
         with self.assertRaisesRegex(config.ConfigError, "line 2 has no password"):
             load_users(self.write("username,email,password\nu1,u1@example.com,\n"))
+
+
+class SeedMessageTest(unittest.TestCase):
+    def test_same_arguments_same_bytes(self):
+        self.assertEqual(build_message(1, "u1@example.com", 7), build_message(1, "u1@example.com", 7))
+
+    def test_attachment_messages_are_repeatable(self):
+        # Multipart messages get a MIME boundary, which must come from the seed too.
+        index = next(i for i in range(200) if b"attachment-" in build_message(1, "u1@example.com", i))
+        self.assertEqual(build_message(1, "u1@example.com", index), build_message(1, "u1@example.com", index))
+
+    def test_different_arguments_differ(self):
+        base = build_message(1, "u1@example.com", 7)
+        self.assertNotEqual(base, build_message(2, "u1@example.com", 7))
+        self.assertNotEqual(base, build_message(1, "u2@example.com", 7))
+        self.assertNotEqual(base, build_message(1, "u1@example.com", 8))
+
+    def test_crlf_line_endings(self):
+        data = build_message(1, "u1@example.com", 0)
+        self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
+
+    def test_headers(self):
+        msg = message_from_bytes(build_message(3, "u1@example.com", 5), policy=policy.default)
+        self.assertEqual(msg["To"], "u1@example.com")
+        self.assertEqual(msg["X-Load-Test-Seed"], "3")
+        self.assertEqual(msg["Message-ID"], "<seed3.5.u1.example.com@loadgen.test>")
+
+    def test_size_mix(self):
+        sizes = [len(build_message(1, "u1@example.com", i)) for i in range(400)]
+        small = sum(s < 10_000 for s in sizes)
+        medium = sum(30_000 < s < 60_000 for s in sizes)
+        large = sum(s > 300_000 for s in sizes)
+        self.assertEqual(small + medium + large, 400)
+        self.assertAlmostEqual(small / 400, SIZE_MIX[0][0], delta=0.07)
+        self.assertAlmostEqual(medium / 400, SIZE_MIX[1][0], delta=0.07)
+        self.assertAlmostEqual(sum(sizes) / 400, average_size(), delta=average_size() * 0.35)
+
+
+class ProvisionTest(unittest.TestCase):
+    def test_passwords_are_random_and_mixed(self):
+        a, b = new_password(), new_password()
+        self.assertNotEqual(a, b)
+        self.assertGreaterEqual(len(a), 24)
+        for kind in (str.isupper, str.islower, str.isdigit):
+            self.assertTrue(any(kind(c) for c in a))
+
+    def test_users_file_keeps_existing_and_is_private(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = f"{d}/users.csv"
+            UsersFile(path).add({"username": "u2", "email": "u2@example.com", "password": "p2"})
+            f = UsersFile(path)
+            f.add({"username": "u1", "email": "u1@example.com", "password": "p1"})
+            self.assertEqual([u["username"] for u in load_users(path)], ["u1", "u2"])
+            self.assertEqual(Path(path).stat().st_mode & 0o777, 0o600)
 
 
 if __name__ == "__main__":
