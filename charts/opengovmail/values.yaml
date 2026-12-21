@@ -677,7 +677,7 @@ nextcloudDeps:
     serviceName: nextcloud-valkey
     image:
       repository: valkey/valkey
-      tag: "9.1-alpine"
+      tag: "9.2-alpine"
       pullPolicy: IfNotPresent
     resources:
       requests:
