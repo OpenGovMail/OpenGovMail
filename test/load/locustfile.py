@@ -5,6 +5,8 @@ Locust finds the user classes imported here:
 - SMTPSender (tag smtp): sends one message per connection on port 587
 - IMAPReader (tag imap): a mail app that stays signed in on port 993, with IDLE
 - IMAPSignIn (tag signin): signs in and out on port 993, to measure ThunderID
+- InboundSender and DeliveryWatcher (tag inbound): mail from other servers on
+  port 25, and the time until it's in the recipient's inbox, and any lost
 
 Every request is also written to a raw CSV file per process in
 LOAD_TEST_RAW_DIR (results/raw by default).
@@ -20,11 +22,12 @@ from locust.runners import MasterRunner
 
 import config
 from imap_tester import IMAPReader, IMAPSignIn
+from inbound import DeliveryWatcher, InboundSender
 from reporting import RawLog
 from smtp_tester import SMTPSender
 from user_manager import TestUserManager
 
-__all__ = ["SMTPSender", "IMAPReader", "IMAPSignIn"]
+__all__ = ["SMTPSender", "IMAPReader", "IMAPSignIn", "InboundSender", "DeliveryWatcher"]
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +49,7 @@ def drop_users_without_tasks(environment):
 
     kept = [uc for uc in environment.user_classes if any(runs(t) for t in uc.tasks)]
     if not kept:
-        raise config.ConfigError("No task matches --tags and --exclude-tags. The tags are smtp, imap and signin.")
+        raise config.ConfigError("No task matches --tags and --exclude-tags. The tags are smtp, imap, signin and inbound.")
     environment.user_classes = kept
 
 

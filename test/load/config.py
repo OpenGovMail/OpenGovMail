@@ -74,6 +74,16 @@ def signin_interval():
     return _positive_float("LOAD_TEST_SIGNIN_INTERVAL", 10.0)
 
 
+def inbound_interval():
+    """Seconds between messages from one InboundSender."""
+    return _positive_float("LOAD_TEST_INBOUND_INTERVAL", 60.0)
+
+
+def loss_seconds():
+    """Seconds after which an accepted message that hasn't arrived counts as lost."""
+    return _positive_float("LOAD_TEST_LOSS_SECONDS", 60.0)
+
+
 RAW_DIR = Path(os.environ.get("LOAD_TEST_RAW_DIR") or HERE / "results" / "raw")
 
 
@@ -114,6 +124,8 @@ def check():
     think_time()
     session_minutes()
     signin_interval()
+    inbound_interval()
+    loss_seconds()
     if CA_FILE is not None:
         if not os.path.isfile(CA_FILE):
             raise ConfigError(f"LOAD_TEST_CA_FILE {CA_FILE!r} doesn't exist.")
