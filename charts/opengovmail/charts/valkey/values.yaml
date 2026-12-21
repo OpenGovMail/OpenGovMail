@@ -24,6 +24,8 @@ podSecurityContext:
   fsGroup: 999
   runAsUser: 999
   runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
 
 securityContext:
   allowPrivilegeEscalation: false
