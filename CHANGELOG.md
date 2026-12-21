@@ -7,9 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-21
+
 ### Added
 
-- Mail apps find the IMAP and SMTP settings automatically. The chart deploys a stock nginx that answers Thunderbird autoconfig and Outlook Autodiscover for the domains in `autodiscover.domains`, so there is no image of our own to build or release. It is off by default; set `autodiscover.enabled=true` and point `autoconfig.<domain>` and `autodiscover.<domain>` at the Ingress ([#414](https://github.com/OpenGovMail/OpenGovMail/pull/414)).
+- Mail apps find the IMAP and SMTP settings automatically. The chart deploys a stock unprivileged nginx (`nginx/nginx-unprivileged`) that answers Thunderbird autoconfig and Outlook Autodiscover for the domains in `autodiscover.domains`, so there is no image of our own to build or release. It is off by default; set `autodiscover.enabled=true` and point `autoconfig.<domain>` and `autodiscover.<domain>` at the Ingress ([#414](https://github.com/OpenGovMail/OpenGovMail/pull/414), [#569](https://github.com/OpenGovMail/OpenGovMail/issues/569)).
+- An optional NetworkPolicy for Valkey, so only the pods you allow can connect to it. It is off by default; set `valkey.networkPolicy.enabled=true` and list the allowed pods in `valkey.networkPolicy.allowedIngressFrom` ([#552](https://github.com/OpenGovMail/OpenGovMail/issues/552)).
+- `helm test` checks that Valkey answers and that Unbound resolves names, so a broken Valkey or Unbound shows up before Rspamd or Postfix fails ([#550](https://github.com/OpenGovMail/OpenGovMail/issues/550), [#551](https://github.com/OpenGovMail/OpenGovMail/issues/551)).
+
+### Changed
+
+- Valkey is upgraded from 9.1 to 9.2 ([#592](https://github.com/OpenGovMail/OpenGovMail/pull/592)).
+- The postfix (`opengovmail-smtp`) and opendkim (`opengovmail-dkim`) images are pinned to `0.8.0`.
+
+### Fixed
+
+- Users on other Matrix servers can join rooms on your homeserver when federation is on. Tuwunel is upgraded from v2.0.0 to v2.1.1, and its ThunderID sign-in callback moves to `/_tuwunel/sso/callback/<client ID>`. The chart updates the registration on upgrade ([#581](https://github.com/OpenGovMail/OpenGovMail/issues/581)).
+- Postfix no longer tries to reach Rspamd when Rspamd is off, which is the default. Before, every SMTP session failed to connect to `rspamd:11332` and logged a warning ([#583](https://github.com/OpenGovMail/OpenGovMail/issues/583)).
+
+### Upgrading
+
+- If you run Rspamd, set `global.rspamd.enabled: true` next to `rspamd.enabled: true` before you upgrade. Postfix reads `global.rspamd.enabled` to send mail through Rspamd, and `helm upgrade` fails with a message if the two differ. If you leave Rspamd off, you don't need to change anything.
 
 ## [0.7.0] - 2026-12-07
 
@@ -284,7 +302,8 @@ Raven into the repository.
 
 https://github.com/OpenGovMail/OpenGovMail/releases/tag/v0.1.0
 
-[unreleased]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.7.0...HEAD
+[unreleased]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.5.1...v0.6.0
