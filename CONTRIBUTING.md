@@ -186,6 +186,7 @@ Releases follow [Semantic Versioning](https://semver.org/). The chart version an
 1. Adds the new version to [CHANGELOG.md](CHANGELOG.md), with an entry for each pull request merged since the last release that users will notice, and updates the compare links.
 2. Sets `version` and `appVersion` in [charts/opengovmail/Chart.yaml](charts/opengovmail/Chart.yaml).
 3. Pins `image.tag` in the Postfix and OpenDKIM subcharts to the new version.
+4. For a minor or major release, updates the Supported Versions table in [SECURITY.md](SECURITY.md) to the new version.
 
 After it merges, the maintainer tags the merge commit `v<version>` and pushes the tag. The tag starts the Release workflow, which:
 

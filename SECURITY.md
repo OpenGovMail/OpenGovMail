@@ -8,8 +8,8 @@ Security fixes go into the latest release.
 
 | Version | Supported |
 | ------- | --------- |
-| 0.6.x   | ✅ |
-| < 0.6   | ❌ |
+| 0.8.x   | ✅ |
+| < 0.8   | ❌ |
 
 Raven has its own [security policy](https://github.com/OpenGovMail/raven/blob/main/docs/SECURITY.md) and supported versions.
 
