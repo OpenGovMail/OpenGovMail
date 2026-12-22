@@ -23,7 +23,7 @@ These are on by default unless the table says otherwise.
 | [Raven](https://github.com/OpenGovMail/raven) | 0.9.1 | IMAP, LMTP delivery and SASL authentication | `raven.enabled` |
 | [ThunderID](https://github.com/thunder-id/thunderid) | 1.0.2 | Users, groups, organization units and sign-in | `thunderid.enabled` |
 | [SeaweedFS](https://github.com/seaweedfs/seaweedfs) | 4.51 | S3 object storage for attachments and files | `seaweedfs.enabled` |
-| [Rspamd](https://rspamd.com/) | 4.1.1 | Spam filtering. Off by default. | `rspamd.enabled` |
+| [Rspamd](https://rspamd.com/) | 4.1.1 | Spam filtering. Off by default. | `rspamd.enabled` and `global.rspamd.enabled` |
 | [Unbound](https://nlnetlabs.nl/projects/unbound/) | latest | DNS resolver for Rspamd's blocklist lookups. Off by default. | `unbound.enabled` |
 | [Valkey](https://valkey.io/) | 9.1 | Rspamd's storage. Off by default. | `valkey.enabled` |
 | [nginx](https://nginx.org/) | 1.30 | Autodiscovery responses for mail apps | `autodiscover.enabled` |

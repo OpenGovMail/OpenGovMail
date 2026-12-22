@@ -22,6 +22,19 @@ postfix.fullname — the Deployment and ConfigMap keep the release-prefixed name
 {{- (((.Values.global).serviceNames).postfix) | default "postfix" -}}
 {{- end -}}
 
+{{/* The milters Postfix sends mail through: Rspamd only when it runs
+(global.rspamd.enabled, which the umbrella keeps equal to rspamd.enabled), then
+OpenDKIM. Listing a milter that isn't installed makes every SMTP session log a
+failed connection to it. */}}
+{{- define "postfix.milters" -}}
+{{- $milters := list -}}
+{{- if ((.Values.global).rspamd).enabled -}}
+{{- $milters = append $milters (printf "inet:%s:11332" .Values.global.serviceNames.rspamd) -}}
+{{- end -}}
+{{- $milters = append $milters (printf "inet:%s:8891" .Values.global.serviceNames.opendkim) -}}
+{{- join "," $milters -}}
+{{- end -}}
+
 {{- define "postfix.chart" -}}
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" -}}
 {{- end -}}

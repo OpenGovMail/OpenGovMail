@@ -75,7 +75,7 @@ jobs:
           CRD_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/b50f3fbc45169a14b6d2d3f767b32fd96ef4a3fa/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
         run: |
           read -ra secrets <<<"$SECRETS"
-          optional=(--set valkey.enabled=true --set unbound.enabled=true --set rspamd.enabled=true
+          optional=(--set valkey.enabled=true --set unbound.enabled=true --set rspamd.enabled=true --set global.rspamd.enabled=true
                     --set tuwunel.enabled=true --set nextcloud.enabled=true
                     --set backup.enabled=true --set backup.repository=s3:https://s3.example.com/opengovmail-backups
                     --set backup.existingSecret=opengovmail-backup)
@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           read -ra secrets <<<"$SECRETS"
-          enable=(--set unbound.enabled=true --set rspamd.enabled=true --set valkey.enabled=true --set backup.enabled=false)
+          enable=(--set unbound.enabled=true --set rspamd.enabled=true --set global.rspamd.enabled=true --set valkey.enabled=true --set backup.enabled=false)
           out=$(helm template ci "$CHART" --set global.domain=example.com "${secrets[@]}" "${enable[@]}" \
             --show-only charts/unbound/templates/statefulset.yaml)
           for want in 'runAsNonRoot: true' 'runAsUser: 101' 'net.ipv4.ip_unprivileged_port_start' \
@@ -113,6 +113,37 @@ jobs:
               --set unbound.configuration= > /dev/null 2>&1; then
             echo "::error::An empty unbound.configuration should fail to render"; exit 1
           fi
+
+      # Check that Postfix lists the Rspamd milter only when Rspamd runs, and that
+      # rspamd.enabled and global.rspamd.enabled must match.
+      - name: Render Postfix milters
+        run: |
+          set -euo pipefail
+          read -ra secrets <<<"$SECRETS"
+          base=(--set global.domain=example.com --set backup.enabled=false "${secrets[@]}")
+          milters() {
+            helm template ci "$CHART" "${base[@]}" "$@" \
+              --show-only charts/postfix/templates/configmap-postfix.yaml | grep -E 'smtpd_milters'
+          }
+          off=$(milters)
+          for want in 'smtpd_milters = inet:opendkim:8891' 'non_smtpd_milters = inet:opendkim:8891' \
+              '-o smtpd_milters=inet:opendkim:8891'; do
+            grep -qF -- "$want" <<<"$off" || { echo "::error::With Rspamd off, Postfix is missing: $want"; exit 1; }
+          done
+          if grep -qF 'rspamd' <<<"$off"; then
+            echo "::error::With Rspamd off, Postfix still lists the Rspamd milter: $off"; exit 1
+          fi
+          on=$(milters --set rspamd.enabled=true --set global.rspamd.enabled=true)
+          if [ "$(grep -cF 'inet:rspamd:11332' <<<"$on")" -ne 3 ]; then
+            echo "::error::With Rspamd on, smtpd_milters, non_smtpd_milters and the submission service should all list Rspamd: $on"; exit 1
+          fi
+          for pair in 'true false' 'false true'; do
+            read -r subchart global <<<"$pair"
+            if helm template ci "$CHART" "${base[@]}" --set rspamd.enabled="$subchart" \
+                --set global.rspamd.enabled="$global" > /dev/null 2>&1; then
+              echo "::error::rspamd.enabled=$subchart with global.rspamd.enabled=$global should fail to render"; exit 1
+            fi
+          done
 
       # The backup scripts are plain files, so CI can lint them.
       - name: Lint backup scripts
