@@ -52,7 +52,4 @@ OpenGovMail is installed with its Helm chart on Kubernetes. Start with the [quic
 
 Background documents from the project's planning, kept for reference. They aren't instructions.
 
-- [Milestones](project/Milestones-M1.md)
-- [New email products](project/New-Email-Products.md)
-- [GitHub for everything](project/GitHub-For-Everything.md)
 - [ThunderID API consumer contract](project/Thunder-API-Consumer-Contract-Guide-for-Silver.md)
