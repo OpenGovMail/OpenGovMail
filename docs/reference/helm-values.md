@@ -20,8 +20,14 @@ Give secrets on the command line. Do not put them in the values file. Read [Secr
 | Field | Description | Example |
 |---|---|---|
 | `postfix.enabled` | Run Postfix. | `true` |
+| `postfix.nodeSelector` | Labels of the node that Postfix runs on. On a cluster with more than one node, choose the node that has the public IP address and the matching DNS records. | `{kubernetes.io/hostname: mail-node}` |
+| `postfix.tolerations` | Node taints that the Postfix pod tolerates. | `[{key: dedicated, operator: Equal, value: mail, effect: NoSchedule}]` |
+| `postfix.affinity` | Affinity rules for the Postfix pod. | `{}` |
 | `opendkim.enabled` | Run OpenDKIM. | `true` |
 | `opendkim.domains` | Domains to sign for. Empty signs for `global.domain` with selector `mail`. | `[{domain: example.com, dkimSelector: mail}]` |
+| `opendkim.nodeSelector` | Labels of the node that OpenDKIM runs on. With backups on, it must be the same node as Raven. | `{kubernetes.io/hostname: mail-node}` |
+| `opendkim.tolerations` | Node taints that the OpenDKIM pod tolerates. | `[{key: dedicated, operator: Equal, value: mail, effect: NoSchedule}]` |
+| `opendkim.affinity` | Affinity rules for the OpenDKIM pod. | `{}` |
 | `raven.enabled` | Run Raven. | `true` |
 | `raven.organizationUnitDomains` | Mail domains each ThunderID organization unit owns, keyed by its ID, main domain first. Empty gives the bundled `default` unit `global.domain`. Required with an external ThunderID. | `{"<ou-id>": ["example.com"]}` |
 | `raven.persistence.size` | Size of Raven's mailbox volume. | `5Gi` |

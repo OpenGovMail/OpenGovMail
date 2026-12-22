@@ -30,6 +30,10 @@ probes:
 
 resources: {}
 
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
 podSecurityContext:
   seccompProfile:
     type: RuntimeDefault
