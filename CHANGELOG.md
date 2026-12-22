@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-23
+
+### Changed
+
+- The postfix (`opengovmail-smtp`) and opendkim (`opengovmail-dkim`) images are pinned to `0.8.1`.
+
+### Security
+
+- The metadata service rejects `POST /api/results` with `503 Service Unavailable` when `API_KEY` is not set, instead of accepting the request without authentication. It also compares the API key in constant time, and no longer sends a wildcard `Access-Control-Allow-Origin` header, so web pages on other sites can't call it from a browser. The chart doesn't install the metadata service, so this only affects you if you run the `opengovmail-metadata-service` image yourself ([#609](https://github.com/OpenGovMail/OpenGovMail/issues/609)).
+
+### Upgrading
+
+- If you run the metadata service yourself and receive results on `/api/results`, set `API_KEY` before you upgrade. Without it, the endpoint rejects every request.
+
 ## [0.8.0] - 2026-12-22
 
 ### Added
@@ -308,7 +322,8 @@ Raven into the repository.
 
 https://github.com/OpenGovMail/OpenGovMail/releases/tag/v0.1.0
 
-[unreleased]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.8.0...HEAD
+[unreleased]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/OpenGovMail/OpenGovMail/compare/v0.6.0...v0.6.1
