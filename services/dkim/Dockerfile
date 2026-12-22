@@ -21,8 +21,8 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # Install yq for YAML parsing
-ARG YQ_VERSION=v4.54.3
-ARG YQ_SHA256=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+ARG YQ_VERSION=v4.55.1
+ARG YQ_SHA256=6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
 
 # Fail the build if any command in the checksum verification pipeline fails.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
