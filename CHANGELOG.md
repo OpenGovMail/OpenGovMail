@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.8.0] - 2026-12-21
+## [0.8.0] - 2026-12-22
 
 ### Added
 
@@ -18,12 +18,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Valkey is upgraded from 9.1 to 9.2 ([#592](https://github.com/OpenGovMail/OpenGovMail/pull/592)).
+- Rspamd, Valkey and the SeaweedFS bucket job meet the `restricted` Pod Security level. Rspamd and Valkey use the `RuntimeDefault` seccomp profile, so both restart once on upgrade, and the bucket job runs as a non-root user ([#591](https://github.com/OpenGovMail/OpenGovMail/issues/591)).
 - The postfix (`opengovmail-smtp`) and opendkim (`opengovmail-dkim`) images are pinned to `0.8.0`.
 
 ### Fixed
 
 - Users on other Matrix servers can join rooms on your homeserver when federation is on. Tuwunel is upgraded from v2.0.0 to v2.1.1, and its ThunderID sign-in callback moves to `/_tuwunel/sso/callback/<client ID>`. The chart updates the registration on upgrade ([#581](https://github.com/OpenGovMail/OpenGovMail/issues/581)).
 - Postfix no longer tries to reach Rspamd when Rspamd is off, which is the default. Before, every SMTP session failed to connect to `rspamd:11332` and logged a warning ([#583](https://github.com/OpenGovMail/OpenGovMail/issues/583)).
+
+### Security
+
+- The `opengovmail-smtp` and `opengovmail-dkim` images are rebuilt with the Debian security updates for glibc (CVE-2026-136270) and shadow (CVE-2026-150246), and in `opengovmail-dkim` for Unbound's library (CVE-2026-129515). Both have `yq` v4.55.1, built with a Go release that fixes six vulnerabilities in Go and `golang.org/x/net` ([#601](https://github.com/OpenGovMail/OpenGovMail/issues/601)).
+- The `opengovmail-metadata-service` image is rebuilt with the Alpine security updates for BusyBox and OpenSSL, and with a Go release that fixes the same Go vulnerabilities.
 
 ### Upgrading
 
