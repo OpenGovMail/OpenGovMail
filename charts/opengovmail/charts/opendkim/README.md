@@ -30,6 +30,18 @@ domains:
 - Configure `persistence.storageClass` to your cluster class.
 - Use `persistence.existingClaim` if you manage PVC externally.
 
+## Node placement
+
+These values choose the node that the OpenDKIM pod runs on. They're empty by default, so Kubernetes chooses.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `nodeSelector` | object | `{}` | Node selector for the pod |
+| `tolerations` | list | `[]` | Tolerations for the pod |
+| `affinity` | object | `{}` | Affinity rules for the pod |
+
+If backups are on, keep OpenDKIM on the same node as Raven. The backup job mounts the volumes of both.
+
 ## Notes
 
 - OpenDKIM container entrypoint still generates missing DKIM keys at startup.
