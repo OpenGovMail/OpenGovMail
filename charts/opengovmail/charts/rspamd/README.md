@@ -31,6 +31,7 @@ Key values:
 | `replicaCount` | int | `1` | Number of replicas |
 | `image.repository` | string | `rspamd/rspamd` | Image repository |
 | `image.tag` | string | `4.1.1` | Image tag |
+| `podSecurityContext` | object | Runs as user 998, with the `RuntimeDefault` seccomp profile | Pod security context, for the Rspamd container and the two dependency checks |
 | `persistence.enabled` | bool | `true` | Enable persistent volume for state |
 | `persistence.size` | string | `1Gi` | Persistent volume size |
 | `dependencies.valkey.host` | string | `opengovmail-valkey` | Valkey service hostname |

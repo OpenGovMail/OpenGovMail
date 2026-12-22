@@ -24,7 +24,7 @@ Key values:
 | `service.port` | int | `6379` | Service port |
 | `networkPolicy.enabled` | bool | `false` | Create a NetworkPolicy that allows connections only on the Valkey port, and only from the pods in `networkPolicy.allowedIngressFrom` |
 | `networkPolicy.allowedIngressFrom` | list | `[]` | NetworkPolicy `from` entries for the pods allowed to connect. Empty allows every pod in the same namespace |
-| `securityContext.fsGroup` | int | `999` | Valkey user UID |
+| `podSecurityContext` | object | Runs as user 999, with the `RuntimeDefault` seccomp profile | Pod security context |
 
 ## Usage
 
