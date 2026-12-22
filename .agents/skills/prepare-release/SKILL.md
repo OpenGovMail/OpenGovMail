@@ -54,9 +54,11 @@ Contributors don't edit `CHANGELOG.md` in their pull requests. The release pull 
       [<version>]: https://github.com/OpenGovMail/OpenGovMail/compare/v<previous>...v<version>
       ```
 
-6. **Check the chart** with the commands in the `helm-chart-change` skill, or in the "Check a chart change" section of `AGENTS.md`.
+6. **Update the supported versions.** For a minor or major release, set the Supported Versions table in `SECURITY.md` to the new version, for example `0.9.x` supported and `< 0.9` not. A patch release leaves it unchanged.
 
-7. **Commit and open the pull request:**
+7. **Check the chart** with the commands in the `helm-chart-change` skill, or in the "Check a chart change" section of `AGENTS.md`.
+
+8. **Commit and open the pull request:**
 
    ```bash
    git commit -am "chore(release): prepare v<version>"
@@ -64,11 +66,12 @@ Contributors don't edit `CHANGELOG.md` in their pull requests. The release pull 
 
    Title the pull request `chore(release): prepare v<version>`. List the pull requests you left out of the changelog in its description, so the maintainer can check them.
 
-8. **Stop there.** After the pull request merges, a maintainer tags the merge commit `v<version>` and pushes the tag. The Release workflow then publishes the images and the chart, and creates the GitHub release with the notes from the version's section of `CHANGELOG.md`. Don't create or push tags yourself.
+9. **Stop there.** After the pull request merges, a maintainer tags the merge commit `v<version>` and pushes the tag. The Release workflow then publishes the images and the chart, and creates the GitHub release with the notes from the version's section of `CHANGELOG.md`. Don't create or push tags yourself.
 
 ## Done when
 
 - [ ] `Chart.yaml` `version` and `appVersion` and both image tags show the new version
 - [ ] `CHANGELOG.md` has the new version with today's date, an entry for every pull request users will notice since the last release, an empty `[Unreleased]` and updated compare links
+- [ ] For a minor or major release, `SECURITY.md` lists the new version as supported
 - [ ] The chart checks pass
 - [ ] The pull request is titled `chore(release): prepare v<version>` and no tag was pushed
