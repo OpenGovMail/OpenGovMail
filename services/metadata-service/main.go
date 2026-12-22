@@ -353,22 +353,6 @@ func receiveSuperPlatformResultHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// CORS Middleware
-func corsMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
-
-		if r.Method == "OPTIONS" {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-
-		next.ServeHTTP(w, r)
-	})
-}
-
 // Logging Middleware
 func loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -417,8 +401,9 @@ func main() {
 	router.HandleFunc("/health", healthHandler).Methods("GET")
 	router.HandleFunc("/api/results", apiKeyAuthMiddleware(receiveSuperPlatformResultHandler)).Methods("POST")
 
-	// Apply middleware
-	handler := corsMiddleware(loggingMiddleware(router))
+	// Apply middleware. There is no CORS middleware: the service is called
+	// server to server, so browsers are not allowed to call it cross-origin.
+	handler := loggingMiddleware(router)
 
 	// Start server
 	addr := "0.0.0.0:" + config.Port

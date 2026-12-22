@@ -107,6 +107,8 @@ Receive results from Super Platform (requires API key)
 | `401 Unauthorized` | The `X-API-Key` header is missing or wrong |
 | `503 Service Unavailable` | `API_KEY` isn't set on the server |
 
+The service is meant to be called server to server. It sends no CORS headers, so web pages on other sites can't call it from a browser.
+
 ```bash
 curl -X POST http://localhost:8888/api/results \
   -H "Content-Type: application/json" \
