@@ -76,7 +76,7 @@ The service sends this JSON every 60 seconds:
 | `PORT` | No | 8888 | Service port |
 | `CLAMAV_DB_PATH` | No | /var/lib/clamav | ClamAV database location |
 
-*Required for receiving results from Super Platform
+*Required for receiving results from Super Platform. When `API_KEY` is not set, the service still runs and sends heartbeats, but `POST /api/results` rejects every request with `503 Service Unavailable`.
 
 ## API Endpoints
 
@@ -100,6 +100,14 @@ Response:
 ### POST /api/results
 
 Receive results from Super Platform (requires API key)
+
+| Response | When |
+|---|---|
+| `200 OK` | The `X-API-Key` header matches `API_KEY` |
+| `401 Unauthorized` | The `X-API-Key` header is missing or wrong |
+| `503 Service Unavailable` | `API_KEY` isn't set on the server |
+
+The service is meant to be called server to server. It sends no CORS headers, so web pages on other sites can't call it from a browser.
 
 ```bash
 curl -X POST http://localhost:8888/api/results \
@@ -156,5 +164,6 @@ go build -o metadata-service main.go
 
 **Authentication errors?**
 
-- Verify `API_KEY` matches between client and server
+- `503` means `API_KEY` isn't set on the server. Set it and restart the service.
+- `401` means the key is missing or wrong. Verify `API_KEY` matches between client and server.
 - Include `X-API-Key` header in requests

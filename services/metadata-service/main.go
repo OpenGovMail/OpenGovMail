@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -270,32 +271,25 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(response)
 }
 
-// apiKeyAuthMiddleware validates the API key for protected endpoints
+// apiKeyAuthMiddleware validates the API key for protected endpoints. It fails
+// closed: when API_KEY is not configured, every request is rejected.
 func apiKeyAuthMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if config.APIKey == "" {
-			log.Println("Warning: API_KEY not configured, skipping authentication")
-			next.ServeHTTP(w, r)
+			writeJSONError(w, http.StatusServiceUnavailable, "API key authentication is not configured")
+			log.Printf("Rejected request to %s: API_KEY not configured", r.URL.Path)
 			return
 		}
 
 		apiKey := r.Header.Get("X-API-Key")
 		if apiKey == "" {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
-			json.NewEncoder(w).Encode(map[string]string{
-				"error": "Missing API key",
-			})
+			writeJSONError(w, http.StatusUnauthorized, "Missing API key")
 			log.Printf("Unauthorized request to %s: missing API key", r.URL.Path)
 			return
 		}
 
-		if apiKey != config.APIKey {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
-			json.NewEncoder(w).Encode(map[string]string{
-				"error": "Invalid API key",
-			})
+		if subtle.ConstantTimeCompare([]byte(apiKey), []byte(config.APIKey)) != 1 {
+			writeJSONError(w, http.StatusUnauthorized, "Invalid API key")
 			log.Printf("Unauthorized request to %s: invalid API key", r.URL.Path)
 			return
 		}
@@ -359,22 +353,6 @@ func receiveSuperPlatformResultHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// CORS Middleware
-func corsMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
-
-		if r.Method == "OPTIONS" {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-
-		next.ServeHTTP(w, r)
-	})
-}
-
 // Logging Middleware
 func loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -410,7 +388,7 @@ func main() {
 	if config.APIKey != "" {
 		log.Println("API Key authentication enabled")
 	} else {
-		log.Println("Warning: API Key authentication not configured")
+		log.Println("Warning: API_KEY not configured, /api/results will reject all requests")
 	}
 
 	// Start periodic push service
@@ -423,8 +401,9 @@ func main() {
 	router.HandleFunc("/health", healthHandler).Methods("GET")
 	router.HandleFunc("/api/results", apiKeyAuthMiddleware(receiveSuperPlatformResultHandler)).Methods("POST")
 
-	// Apply middleware
-	handler := corsMiddleware(loggingMiddleware(router))
+	// Apply middleware. There is no CORS middleware: the service is called
+	// server to server, so browsers are not allowed to call it cross-origin.
+	handler := loggingMiddleware(router)
 
 	// Start server
 	addr := "0.0.0.0:" + config.Port

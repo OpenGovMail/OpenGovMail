@@ -178,6 +178,47 @@ func TestServerServesHealthAndRejectsOversizedPost(t *testing.T) {
 	}
 }
 
+func TestAPIKeyAuthMiddleware(t *testing.T) {
+	tests := []struct {
+		name       string
+		serverKey  string
+		requestKey string
+		wantStatus int
+	}{
+		{"no server key rejects request without key", "", "", http.StatusServiceUnavailable},
+		{"no server key rejects request with key", "", "anything", http.StatusServiceUnavailable},
+		{"missing key", "test-api-key", "", http.StatusUnauthorized},
+		{"wrong key", "test-api-key", "wrong", http.StatusUnauthorized},
+		{"correct key", "test-api-key", "test-api-key", http.StatusOK},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setTestAPIKey(t, tt.serverKey)
+
+			called := false
+			handler := apiKeyAuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+				called = true
+				w.WriteHeader(http.StatusOK)
+			})
+
+			req := httptest.NewRequest(http.MethodPost, "/api/results", strings.NewReader(`{}`))
+			if tt.requestKey != "" {
+				req.Header.Set("X-API-Key", tt.requestKey)
+			}
+			rec := httptest.NewRecorder()
+			handler(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if wantCalled := tt.wantStatus == http.StatusOK; called != wantCalled {
+				t.Errorf("next handler called = %v, want %v", called, wantCalled)
+			}
+		})
+	}
+}
+
 // setTestAPIKey overrides the package-level config for the duration of the
 // test, so tests do not depend on API_KEY being unset in the environment.
 func setTestAPIKey(t *testing.T, key string) {
