@@ -52,6 +52,34 @@ weed filer -master=<master>:9333 -ip.bind=0.0.0.0
 weed s3 -filer=<filer>:8888 -ip.bind=0.0.0.0 -port=8333 -config=/etc/seaweedfs/s3.json
 ```
 
+## Run as a non-root user
+
+SeaweedFS runs as root by default, so its pod doesn't meet the `restricted`
+Pod Security level. A namespace that runs it needs the `baseline` level. The
+rest of the pod already meets `restricted`: the container can't gain
+privileges, drops all capabilities and uses the `RuntimeDefault` seccomp
+profile.
+
+Root stays the default because existing installs have files owned by root on
+their data volume. SeaweedFS running as another user can't open them, and stops
+at startup with `permission denied`. Kubernetes doesn't change their owner:
+`fsGroup` applies only to volume types that support it, and `local-path`
+volumes on k3s ignore it.
+
+On a new install, you can run SeaweedFS as the image's `seaweed` user (uid
+1000) instead:
+
+```yaml
+seaweedfs:
+  podSecurityContext:
+    runAsUser: 1000
+    runAsGroup: 1000
+    runAsNonRoot: true
+```
+
+Set these before the first install. Don't add them to an existing install:
+SeaweedFS can't open the data it wrote as root.
+
 ## Storage class
 
 `persistence.storageClass: ""` uses the cluster default. Clusters **without** a

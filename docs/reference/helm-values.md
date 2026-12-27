@@ -65,6 +65,7 @@ Give secrets on the command line. Do not put them in the values file. Read [Secr
 |---|---|---|
 | `seaweedfs.enabled` | Run SeaweedFS for attachments and Nextcloud files. | `true` |
 | `seaweedfs.persistence.size` | Size of the object storage volume. | `10Gi` |
+| `seaweedfs.podSecurityContext.runAsUser` | The user SeaweedFS runs as. Empty runs it as root, so its namespace needs the `baseline` Pod Security level. To run it as the image's `seaweed` user, set `1000`, with `runAsGroup: 1000` and `runAsNonRoot: true`. Do this only on a new install: SeaweedFS can't open data it wrote as root. Read [Run as a non-root user](../../charts/opengovmail/charts/seaweedfs/README.md#run-as-a-non-root-user). | |
 | `global.s3.secretKey` | S3 key shared by SeaweedFS and Raven. Empty derives one from the release name. Set your own in production. | |
 
 ## Collaboration

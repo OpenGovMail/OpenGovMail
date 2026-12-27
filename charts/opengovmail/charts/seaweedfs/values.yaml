@@ -16,11 +16,14 @@ fullnameOverride: ""
 
 podAnnotations: {}
 
-# chrislusf/seaweedfs runs as root by default and writes to /data. fsGroup keeps
-# the PVC group-writable; override runAsUser/runAsNonRoot once the image is
-# confirmed to run unprivileged.
+# SeaweedFS runs as root by default, because existing data volumes hold files
+# owned by root. A new install can run it as the image's seaweed user (1000)
+# instead: see "Run as a non-root user" in the README. fsGroup keeps the PVC
+# group-writable for that user.
 podSecurityContext:
   fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
 
 securityContext:
   allowPrivilegeEscalation: false
