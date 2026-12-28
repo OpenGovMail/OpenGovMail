@@ -54,6 +54,18 @@ A shared drive is a folder for a ThunderID group, not for one person.
      su -s /bin/sh www-data -c "php occ groupfolders:group <id> <group-id> read write share delete"
    ```
 
+### A drive for each organization unit
+
+To give each organization unit its own drive, make Nextcloud put each user in a group for their organization unit:
+
+```yaml
+nextcloudDeps:
+  claims:
+    groups: ouId
+```
+
+After the upgrade, restart the Nextcloud pod. At the next sign-in, each user is in a group named by the ID of their organization unit. Create a drive for each of these groups with the steps above. A user who moves to another organization unit moves to its group at their next sign-in.
+
 ## Add Matrix chat and calls
 
 1. Add an A record for `matrix.example.com`.
