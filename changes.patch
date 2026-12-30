@@ -1,0 +1,330 @@
+diff --git a/charts/opengovmail/charts/opendkim/templates/secret-opengovmail.yaml b/charts/opengovmail/charts/opendkim/templates/secret-opengovmail.yaml
+index 127d279..70ba7b5 100644
+--- a/charts/opengovmail/charts/opendkim/templates/secret-opengovmail.yaml
++++ b/charts/opengovmail/charts/opendkim/templates/secret-opengovmail.yaml
+@@ -7,7 +7,7 @@ metadata:
+ type: Opaque
+ stringData:
+   # Drives key GENERATION. Must list exactly the domains configmap-tables.yaml
+-  # signs for, so both read the same opendkim.domains helper — otherwise keys get
++  # signs for, so both read the same opendkim.domains helper; otherwise keys get
+   # generated for one domain and the SigningTable looks for another.
+   opengovmail.yaml: |
+     domains:
+diff --git a/charts/opengovmail/charts/opendkim/templates/workload.yaml b/charts/opengovmail/charts/opendkim/templates/workload.yaml
+index a8275ca..af1b15f 100644
+--- a/charts/opengovmail/charts/opendkim/templates/workload.yaml
++++ b/charts/opengovmail/charts/opendkim/templates/workload.yaml
+@@ -77,7 +77,7 @@ spec:
+           volumeMounts:
+             - name: opengovmail-secret
+               # NOTE: filename must stay "opengovmail.yaml" until the opendkim image is
+-              # rebuilt — the current ghcr.io/opengovmail/opengovmail-dkim image's entrypoint
++              # rebuilt: the current ghcr.io/opengovmail/opengovmail-dkim image's entrypoint
+               # script has this exact path hardcoded.
+               mountPath: /etc/opendkim/opengovmail.yaml
+               subPath: opengovmail.yaml
+diff --git a/charts/opengovmail/charts/postfix/templates/_helpers.tpl b/charts/opengovmail/charts/postfix/templates/_helpers.tpl
+index 8577a0a..acf8dbb 100644
+--- a/charts/opengovmail/charts/postfix/templates/_helpers.tpl
++++ b/charts/opengovmail/charts/postfix/templates/_helpers.tpl
+@@ -17,7 +17,7 @@
+ 
+ {{/* Stable, release-independent Service name (matches raven/rspamd/opendkim), so
+ in-cluster references resolve regardless of the release name. Deliberately NOT
+-postfix.fullname — the Deployment and ConfigMap keep the release-prefixed name. */}}
++postfix.fullname; the Deployment and ConfigMap keep the release-prefixed name. */}}
+ {{- define "postfix.serviceName" -}}
+ {{- (((.Values.global).serviceNames).postfix) | default "postfix" -}}
+ {{- end -}}
+diff --git a/charts/opengovmail/charts/postfix/templates/postfix-deployment.yaml b/charts/opengovmail/charts/postfix/templates/postfix-deployment.yaml
+index 2fb1faa..91f8f0d 100644
+--- a/charts/opengovmail/charts/postfix/templates/postfix-deployment.yaml
++++ b/charts/opengovmail/charts/postfix/templates/postfix-deployment.yaml
+@@ -87,7 +87,7 @@ spec:
+               subPath: master.cf
+             - name: postfix-opengovmail
+               # NOTE: filename must stay "opengovmail.yaml" until the postfix image is
+-              # rebuilt — the current ghcr.io/opengovmail/opengovmail-smtp image's entrypoint
++              # rebuilt: the current ghcr.io/opengovmail/opengovmail-smtp image's entrypoint
+               # script has this exact path hardcoded.
+               mountPath: /etc/postfix/opengovmail.yaml
+               subPath: opengovmail.yaml
+diff --git a/charts/opengovmail/charts/raven/templates/_helpers.tpl b/charts/opengovmail/charts/raven/templates/_helpers.tpl
+index f46b80d..bea2904 100644
+--- a/charts/opengovmail/charts/raven/templates/_helpers.tpl
++++ b/charts/opengovmail/charts/raven/templates/_helpers.tpl
+@@ -110,7 +110,7 @@ matching thunder.host / thunder.publicHost is empty.
+ {{/*
+ cert-manager TLS Secret for IMAPS. Mirrors the umbrella's opengovmail.tlsSecretName
+ (charts/opengovmail/templates/_helpers.tpl) rather than calling it, so this subchart
+-still renders standalone — the same reason raven.domain/raven.mailHostname are
++still renders standalone, the same reason raven.domain/raven.mailHostname are
+ duplicated above.
+ 
+ The dots->dashes naming rule exists in three places and they MUST agree:
+diff --git a/charts/opengovmail/charts/raven/templates/secret-certs.yaml b/charts/opengovmail/charts/raven/templates/secret-certs.yaml
+index 4b67faf..7ce9ebf 100644
+--- a/charts/opengovmail/charts/raven/templates/secret-certs.yaml
++++ b/charts/opengovmail/charts/raven/templates/secret-certs.yaml
+@@ -1,5 +1,5 @@
+ {{- /* Only generate the self-signed Secret when raven.certSecretName actually
+-     resolves to it — otherwise (existingSecret set, or a cert-manager name
++     resolves to it; otherwise (existingSecret set, or a cert-manager name
+      derived from global.domain) this would create an unused Secret. */}}
+ {{- $name := printf "%s-certs" (include "raven.fullname" .) }}
+ {{- if and .Values.tls.enabled (eq (include "raven.certSecretName" .) $name) }}
+diff --git a/charts/opengovmail/charts/raven/values.yaml b/charts/opengovmail/charts/raven/values.yaml
+index c7da1f5..4557c8d 100644
+--- a/charts/opengovmail/charts/raven/values.yaml
++++ b/charts/opengovmail/charts/raven/values.yaml
+@@ -1,7 +1,7 @@
+ # Default values for the raven subchart.
+ # Raven serves IMAP (143/993), LMTP (24), SASL admin (12345) and a socketmap
+ # lookup server (9100) for Postfix. Config + certs come from rendered Secrets
+-# (the raw manifests used hostPath — not portable).
++# (the raw manifests used hostPath, which is not portable).
+ 
+ replicaCount: 1
+ 
+@@ -32,7 +32,7 @@ securityContext:
+ 
+ service:
+   # ClusterIP for in-cluster bring-up. Public mail needs LoadBalancer or hostPort
+-  # (real client IP for spam scoring) — switch per environment.
++  # (real client IP for spam scoring); switch per environment.
+   type: ClusterIP
+   annotations: {}
+ 
+@@ -68,7 +68,7 @@ tls:
+   certManagerKeys: false
+   mountPath: /certs
+ 
+-# Thunder auth backend (external — not charted here). Raven starts without it;
++# Thunder auth backend (external, not charted here). Raven starts without it;
+ # only IMAP/SASL login fails until Thunder is reachable at these addresses.
+ thunder:
+   # Both default to the bare <global.domain>. Thunder serves the <domain>
+diff --git a/charts/opengovmail/charts/rspamd/values.yaml b/charts/opengovmail/charts/rspamd/values.yaml
+index 9da6c2b..ec44db4 100644
+--- a/charts/opengovmail/charts/rspamd/values.yaml
++++ b/charts/opengovmail/charts/rspamd/values.yaml
+@@ -75,7 +75,7 @@ dependencies:
+     host: clamav-server
+     port: 3310
+   strictInitChecks: true
+-  # Seconds (plain integer, no unit suffix) — consumed directly in init-container shell arithmetic.
++  # Seconds (plain integer, no unit suffix), consumed directly in init-container shell arithmetic.
+   initCheckTimeout: 60
+ 
+ modules:
+diff --git a/charts/opengovmail/charts/seaweedfs/templates/_helpers.tpl b/charts/opengovmail/charts/seaweedfs/templates/_helpers.tpl
+index 1a02b7a..36460b8 100644
+--- a/charts/opengovmail/charts/seaweedfs/templates/_helpers.tpl
++++ b/charts/opengovmail/charts/seaweedfs/templates/_helpers.tpl
+@@ -39,7 +39,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
+ Resolve the S3 secretKey. Priority: global.s3.secretKey > local s3.secretKey >
+ a value DERIVED deterministically from the release name. Derivation (not random
+ + lookup) is what lets the raven subchart compute the SAME key on a fresh
+-one-command `helm install` — lookup can't see a Secret the same install hasn't
++one-command `helm install`: lookup can't see a Secret the same install hasn't
+ applied yet. Override global.s3.secretKey in prod. Hex from sha256sum, so it is
+ JSON/URL-safe (no escaping needed).
+ */}}
+diff --git a/charts/opengovmail/charts/seaweedfs/templates/secret.yaml b/charts/opengovmail/charts/seaweedfs/templates/secret.yaml
+index 85a323d..cf87fae 100644
+--- a/charts/opengovmail/charts/seaweedfs/templates/secret.yaml
++++ b/charts/opengovmail/charts/seaweedfs/templates/secret.yaml
+@@ -9,7 +9,7 @@ type: Opaque
+ stringData:
+   accessKey: {{ (((.Values.global).s3).accessKey) | default .Values.s3.accessKey | quote }}
+   secretKey: {{ $secretKey | quote }}
+-  # s3-config.json lives here (not a ConfigMap) because it embeds secretKey —
++  # s3-config.json lives here (not a ConfigMap) because it embeds secretKey;
+   # keeping it in the Secret makes the key single-sourced and avoids drift.
+   s3-config.json: |
+     {
+diff --git a/charts/opengovmail/charts/seaweedfs/values.yaml b/charts/opengovmail/charts/seaweedfs/values.yaml
+index 4a683a8..4407319 100644
+--- a/charts/opengovmail/charts/seaweedfs/values.yaml
++++ b/charts/opengovmail/charts/seaweedfs/values.yaml
+@@ -41,7 +41,7 @@ securityContext:
+ mode: combined
+ 
+ service:
+-  # ClusterIP only — internal storage, never publicly exposed.
++  # ClusterIP only: internal storage, never publicly exposed.
+   type: ClusterIP
+   # S3 gateway port Raven writes to.
+   s3Port: 8333
+diff --git a/charts/opengovmail/templates/_helpers.tpl b/charts/opengovmail/templates/_helpers.tpl
+index 5616e5a..a68e801 100644
+--- a/charts/opengovmail/templates/_helpers.tpl
++++ b/charts/opengovmail/templates/_helpers.tpl
+@@ -74,8 +74,8 @@ kind: ClusterIssuer
+ {{/*
+ Raven's ThunderID credentials, resolved identically wherever they are needed.
+ 
+-Both are needed in two templates at once — the Secret raven reads, and either the
+-bootstrap data that defines raven's application or the subchart's own config — and
++Both are needed in two templates at once: the Secret raven reads, and either the
++bootstrap data that defines raven's application or the subchart's own config, and
+ separate templates cannot share a generated value. So each resolves the same way:
+ an explicit value wins, otherwise whatever is already in the cluster is reused,
+ otherwise the render fails with instructions rather than inventing a value that
+diff --git a/charts/opengovmail/templates/domain-guard.yaml b/charts/opengovmail/templates/domain-guard.yaml
+index 70baaf6..46d1c9d 100644
+--- a/charts/opengovmail/templates/domain-guard.yaml
++++ b/charts/opengovmail/templates/domain-guard.yaml
+@@ -1,5 +1,5 @@
+ {{- /*
+-Render-time consistency guard. Emits no Kubernetes object — it exists purely to
++Render-time consistency guard. Emits no Kubernetes object; it exists purely to
+ turn a silently-wrong deployment into a loud render error.
+ 
+ Why this is needed. Every value the umbrella owns derives from global.domain via
+diff --git a/charts/opengovmail/templates/raven-idp-secret.yaml b/charts/opengovmail/templates/raven-idp-secret.yaml
+index 710ea58..7de3015 100644
+--- a/charts/opengovmail/templates/raven-idp-secret.yaml
++++ b/charts/opengovmail/templates/raven-idp-secret.yaml
+@@ -33,7 +33,7 @@ reason: the setup job at weight -5 must find these already present.
+ {{- $name := required "global.ravenIdp.secretName is required when thunderid or raven is enabled" $idp.secretName }}
+ 
+ {{- /* The Secret is useless if raven looks for a different name. Values files
+-     cannot be templated, so this is a separate literal — check it rather than
++     cannot be templated, so this is a separate literal; check it rather than
+      letting a mismatch surface as a pod stuck in CreateContainerConfigError. */}}
+ {{- $ravenSecret := ((.Values.raven).thunder).idpSecretName }}
+ {{- if and $ravenSecret (ne $ravenSecret $name) }}
+diff --git a/charts/opengovmail/templates/thunder-admin-secret.yaml b/charts/opengovmail/templates/thunder-admin-secret.yaml
+index 956da69..e17e874 100644
+--- a/charts/opengovmail/templates/thunder-admin-secret.yaml
++++ b/charts/opengovmail/templates/thunder-admin-secret.yaml
+@@ -24,7 +24,7 @@ explicitly for any render-then-apply (GitOps) workflow.
+ {{- $key := $admin.secretKey | default "password" }}
+ 
+ {{- /* The Secret is useless if its consumers look for a different name. Values files
+-     can't be templated, so these are separate literals — check them instead of
++     can't be templated, so these are separate literals; check them instead of
+      letting a mismatch surface as a pod stuck in CreateContainerConfigError. */}}
+ {{- $adminRef := (((.Values.thunderid).setup).admin).passwordRef | default dict }}
+ {{- if and $adminRef.name (ne $adminRef.name $name) }}
+diff --git a/charts/opengovmail/templates/thunder-bootstrap-configmap.yaml b/charts/opengovmail/templates/thunder-bootstrap-configmap.yaml
+index 78c1374..f6e6eef 100644
+--- a/charts/opengovmail/templates/thunder-bootstrap-configmap.yaml
++++ b/charts/opengovmail/templates/thunder-bootstrap-configmap.yaml
+@@ -11,8 +11,8 @@ Rendered through `tpl` rather than copied verbatim, so the bootstrap data can us
+ umbrella's values (raven's client id). Secrets are never rendered into it: raven's
+ client secret reaches the setup job through thunderid.setup.secretEnv instead.
+ 
+-The name is read from thunder.bootstrap.configMap.name — the same value the subchart
+-uses to mount it — so the two cannot disagree. Do NOT hardcode a name here: values
++The name is read from thunder.bootstrap.configMap.name, the same value the subchart
++uses to mount it, so the two cannot disagree. Do NOT hardcode a name here: values
+ files can't be templated, so a literal on this side has to be kept in sync by hand
+ and silently breaks under a different release name.
+ 
+@@ -20,7 +20,7 @@ pre-upgrade is included so edits to the scripts actually reach the cluster: helm
+ never re-runs a pre-install-only hook on upgrade, which would freeze this ConfigMap
+ at whatever the first install rendered. before-hook-creation makes reinstall (and
+ the pre-upgrade refresh) idempotent instead of failing "already exists". Nothing
+-reads the ConfigMap during an upgrade — the setup-job is pre-install only — so the
++reads the ConfigMap during an upgrade (the setup-job is pre-install only), so the
+ delete/recreate window is safe.
+ */}}
+ apiVersion: v1
+diff --git a/charts/opengovmail/templates/thunder-lb.yaml b/charts/opengovmail/templates/thunder-lb.yaml
+index a5c6a68..1f0d9ec 100644
+--- a/charts/opengovmail/templates/thunder-lb.yaml
++++ b/charts/opengovmail/templates/thunder-lb.yaml
+@@ -3,7 +3,7 @@
+ LoadBalancer Service exposing Thunder on the node's :8090.
+ 
+ The vendored asgardeo Thunder chart's own Service is hardcoded ClusterIP, but Thunder's
+-OAuth issuer/JWKS is published at https://<domain>:8090 — reachable by BOTH raven
++OAuth issuer/JWKS is published at https://<domain>:8090, reachable by BOTH raven
+ (in-cluster JWKS fetch) and the external mail client (OAuth token endpoint). On k3s,
+ klipper/servicelb binds this port on the node (firewall already opens 8090).
+ 
+diff --git a/charts/opengovmail/values.yaml b/charts/opengovmail/values.yaml
+index a1264ea..fb10a59 100644
+--- a/charts/opengovmail/values.yaml
++++ b/charts/opengovmail/values.yaml
+@@ -23,7 +23,7 @@ global:
+     url: ""
+   # Thunder admin credential, created by templates/thunder-admin-secret.yaml and
+   # read by BOTH raven (raven.thunder.systemPasswordSecret) and the Thunder setup
+-  # job (thunder.setup.secretEnv). This is the canonical name — the template fails
++  # job (thunder.setup.secretEnv). This is the canonical name; the template fails
+   # the render if either consumer's literal disagrees with it.
+   #
+   # password: leave empty to generate one on first install and reuse whatever is
+@@ -161,14 +161,14 @@ raven:
+     #
+     # host feeds raven.yaml's auth_server_url (https://<host>:8090/auth/credentials/
+     # authenticate) and publicHost feeds oauth_issuer_url / oauth_jwks_url. All three
+-    # are HTTPS, so the name must be one Thunder's certificate covers — and Thunder
++    # are HTTPS, so the name must be one Thunder's certificate covers, and Thunder
+     # serves the cert for the bare domain, not mail.<domain>. An in-cluster name
+     # (opengovmail-thunder-service) is not a SAN on that cert either, and raven has no
+     # skip-verify or custom-CA option, so neither can be used here.
+     #
+     # Consequence: raven's in-cluster calls resolve the public name to the node's
+     # external IP and hairpin back through klipper/servicelb. Verified working on
+-    # single-node k3s, but it needs hairpin NAT to the node's external IP —
++    # single-node k3s, but it needs hairpin NAT to the node's external IP;
+     # clusters/CNIs without it will fail with no in-cluster fallback.
+     # Fixing this properly requires a TLS terminator that also carries an
+     # in-cluster SAN; tracked with the Thunder cert-mount work.
+@@ -189,7 +189,7 @@ raven:
+     #
+     # Verified by reading /resource-servers back from a running install. Raven would
+     # otherwise derive it from its own base URL, and the token request fails with
+-    # invalid_target — which names the resource parameter and gives no hint that the
++    # invalid_target, which names the resource parameter and gives no hint that the
+     # registered identifier is a hardcoded localhost. An external ThunderID uses its
+     # own, e.g. https://thunder.example.com/mcp.
+     resourceIdentifier: "https://localhost:8090/mcp"
+@@ -212,7 +212,7 @@ seaweedfs:
+ # ThunderID identity server: a SQLite database seeded from the image, a one-time
+ # setup job, and declarative bootstrap data.
+ #
+-# The server image tag is deliberately NOT pinned here — it defaults to the
++# The server image tag is deliberately NOT pinned here; it defaults to the
+ # subchart's appVersion, so bumping the dependency version in Chart.yaml also
+ # moves the image. Pinning it here silently decouples the two.
+ #
+@@ -299,7 +299,7 @@ thunderid:
+     jwt:
+       audience: "EMAIL_APP"
+     # Role names changed in this chart: runtime became runtime_transient, user
+-    # became entity, and runtime_persistent is new — it holds sessions, revoked
++    # became entity, and runtime_persistent is new. It holds sessions, revoked
+     # tokens and consent records, which used to be a separate consent database.
+     database:
+       config:
+@@ -311,13 +311,13 @@ thunderid:
+       runtime_persistent:
+         type: "sqlite"
+ 
+-  # One-time initialization job. Runs on install only — it cannot re-run against a
++  # One-time initialization job. Runs on install only; it cannot re-run against a
+   # database it has already bootstrapped, which is why changing the bootstrap data
+   # means deleting the namespace rather than running an upgrade.
+   setup:
+     enabled: true
+     # The consent server, which the old 768Mi bump existed to stop OOM-killing, is
+-    # gone in this chart — consent is built into the server now. Left generous
++    # gone in this chart; consent is built into the server now. Left generous
+     # until a k3d run shows what the declarative bootstrap actually needs.
+     resources:
+       limits:
+@@ -370,7 +370,7 @@ thunderid:
+   # This name is the single source of truth: templates/thunder-bootstrap-configmap.yaml
+   # reads it too, so the ConfigMap that gets created and the one the setup job
+   # mounts are always the same object. Kept release-independent, matching the
+-  # global.serviceNames convention — one release per namespace.
++  # global.serviceNames convention: one release per namespace.
+   bootstrap:
+     configMap:
+       name: "thunder-bootstrap"
