@@ -51,6 +51,9 @@ The subchart creates two Services:
 | `hostPort.enabled` | bool | `true` | Bind ports 25 and 587 on the node, so Postfix sees the real IP addresses of the servers and apps that connect, which spam checks need. Only one Postfix pod can run on each node, so the Deployment uses the `Recreate` strategy. |
 | `probes.enabled` | bool | `true` | Add startup, readiness and liveness probes that open a TCP connection to port 25 |
 | `resources` | object | `{}` | CPU and memory requests and limits of the container |
+| `nodeSelector` | object | `{}` | Node selector for the pod. On a cluster with more than one node, use it to keep Postfix on the node that has the public IP address and the matching DNS records. |
+| `tolerations` | list | `[]` | Tolerations for the pod |
+| `affinity` | object | `{}` | Affinity rules for the pod |
 | `podSecurityContext` | object | `RuntimeDefault` seccomp profile | Pod security context |
 | `securityContext` | object | Runs as root with only the capabilities Postfix needs, read-only root filesystem | Container security context. Postfix must start as root. It then runs its processes as the `postfix` user, most of them in a chroot. `values.yaml` lists what each capability is for. |
 

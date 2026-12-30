@@ -38,6 +38,10 @@ service:
 
 resources: {}
 
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
 persistence:
   enabled: true
   existingClaim: ""
