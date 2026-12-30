@@ -26,3 +26,12 @@ KSV-0109 exp:2027-06-01
 # mostly in a chroot. The chart drops every capability Postfix doesn't need
 # instead. See #485.
 DS-0002 exp:2027-06-01
+
+# domutils 2.8.0 and 3.2.2 in website/package-lock.json, through cheerio,
+# css-select, htmlparser2 and renderkid. Both need untrusted input: RSS or Atom
+# feeds read with getFeed(), or selector queries over many nodes of untrusted
+# HTML. domutils runs only when the website is built, on our own docs. The fix
+# is in domutils 4.1.0, which nothing in the website accepts yet, and forcing it
+# breaks the build. Update instead once cheerio moves to domutils 4. See #616.
+CVE-2026-145164 exp:2027-03-31
+CVE-2026-145165 exp:2027-03-31
