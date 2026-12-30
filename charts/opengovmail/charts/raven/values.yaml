@@ -1,7 +1,7 @@
 # Default values for the raven subchart.
 # Raven serves IMAP (143/993), LMTP (24), SASL admin (12345) and a socketmap
 # lookup server (9100) for Postfix. Config + certs come from rendered Secrets
-# (the raw manifests used hostPath — not portable).
+# (the raw manifests used hostPath, which is not portable).
 
 replicaCount: 1
 
@@ -32,7 +32,7 @@ securityContext:
 
 service:
   # ClusterIP for in-cluster bring-up. Public mail needs LoadBalancer or hostPort
-  # (real client IP for spam scoring) — switch per environment.
+  # (real client IP for spam scoring); switch per environment.
   type: ClusterIP
   annotations: {}
 
@@ -68,7 +68,7 @@ tls:
   certManagerKeys: false
   mountPath: /certs
 
-# Thunder auth backend (external — not charted here). Raven starts without it;
+# Thunder auth backend (external, not charted here). Raven starts without it;
 # only IMAP/SASL login fails until Thunder is reachable at these addresses.
 thunder:
   # Both default to the bare <global.domain>. Thunder serves the <domain>

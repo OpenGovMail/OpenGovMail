@@ -23,7 +23,7 @@ global:
     url: ""
   # Thunder admin credential, created by templates/thunder-admin-secret.yaml and
   # read by BOTH raven (raven.thunder.systemPasswordSecret) and the Thunder setup
-  # job (thunder.setup.secretEnv). This is the canonical name — the template fails
+  # job (thunder.setup.secretEnv). This is the canonical name; the template fails
   # the render if either consumer's literal disagrees with it.
   #
   # password: leave empty to generate one on first install and reuse whatever is
@@ -161,14 +161,14 @@ raven:
     #
     # host feeds raven.yaml's auth_server_url (https://<host>:8090/auth/credentials/
     # authenticate) and publicHost feeds oauth_issuer_url / oauth_jwks_url. All three
-    # are HTTPS, so the name must be one Thunder's certificate covers — and Thunder
+    # are HTTPS, so the name must be one Thunder's certificate covers, and Thunder
     # serves the cert for the bare domain, not mail.<domain>. An in-cluster name
     # (opengovmail-thunder-service) is not a SAN on that cert either, and raven has no
     # skip-verify or custom-CA option, so neither can be used here.
     #
     # Consequence: raven's in-cluster calls resolve the public name to the node's
     # external IP and hairpin back through klipper/servicelb. Verified working on
-    # single-node k3s, but it needs hairpin NAT to the node's external IP —
+    # single-node k3s, but it needs hairpin NAT to the node's external IP;
     # clusters/CNIs without it will fail with no in-cluster fallback.
     # Fixing this properly requires a TLS terminator that also carries an
     # in-cluster SAN; tracked with the Thunder cert-mount work.
@@ -189,7 +189,7 @@ raven:
     #
     # Verified by reading /resource-servers back from a running install. Raven would
     # otherwise derive it from its own base URL, and the token request fails with
-    # invalid_target — which names the resource parameter and gives no hint that the
+    # invalid_target, which names the resource parameter and gives no hint that the
     # registered identifier is a hardcoded localhost. An external ThunderID uses its
     # own, e.g. https://thunder.example.com/mcp.
     resourceIdentifier: "https://localhost:8090/mcp"
@@ -212,7 +212,7 @@ seaweedfs:
 # ThunderID identity server: a SQLite database seeded from the image, a one-time
 # setup job, and declarative bootstrap data.
 #
-# The server image tag is deliberately NOT pinned here — it defaults to the
+# The server image tag is deliberately NOT pinned here; it defaults to the
 # subchart's appVersion, so bumping the dependency version in Chart.yaml also
 # moves the image. Pinning it here silently decouples the two.
 #
@@ -299,7 +299,7 @@ thunderid:
     jwt:
       audience: "EMAIL_APP"
     # Role names changed in this chart: runtime became runtime_transient, user
-    # became entity, and runtime_persistent is new — it holds sessions, revoked
+    # became entity, and runtime_persistent is new. It holds sessions, revoked
     # tokens and consent records, which used to be a separate consent database.
     database:
       config:
@@ -311,13 +311,13 @@ thunderid:
       runtime_persistent:
         type: "sqlite"
 
-  # One-time initialization job. Runs on install only — it cannot re-run against a
+  # One-time initialization job. Runs on install only; it cannot re-run against a
   # database it has already bootstrapped, which is why changing the bootstrap data
   # means deleting the namespace rather than running an upgrade.
   setup:
     enabled: true
     # The consent server, which the old 768Mi bump existed to stop OOM-killing, is
-    # gone in this chart — consent is built into the server now. Left generous
+    # gone in this chart; consent is built into the server now. Left generous
     # until a k3d run shows what the declarative bootstrap actually needs.
     resources:
       limits:
@@ -370,7 +370,7 @@ thunderid:
   # This name is the single source of truth: templates/thunder-bootstrap-configmap.yaml
   # reads it too, so the ConfigMap that gets created and the one the setup job
   # mounts are always the same object. Kept release-independent, matching the
-  # global.serviceNames convention — one release per namespace.
+  # global.serviceNames convention: one release per namespace.
   bootstrap:
     configMap:
       name: "thunder-bootstrap"

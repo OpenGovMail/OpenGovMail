@@ -75,7 +75,7 @@ dependencies:
     host: clamav-server
     port: 3310
   strictInitChecks: true
-  # Seconds (plain integer, no unit suffix) — consumed directly in init-container shell arithmetic.
+  # Seconds (plain integer, no unit suffix), consumed directly in init-container shell arithmetic.
   initCheckTimeout: 60
 
 modules:

@@ -1,5 +1,5 @@
 {{- /*
-Render-time consistency guard. Emits no Kubernetes object — it exists purely to
+Render-time consistency guard. Emits no Kubernetes object; it exists purely to
 turn a silently-wrong deployment into a loud render error.
 
 Why this is needed. Every value the umbrella owns derives from global.domain via
