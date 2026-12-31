@@ -99,15 +99,19 @@ def literal_bytes(fetch_data):
     return sum(len(item[1]) for item in fetch_data if isinstance(item, tuple))
 
 
-def idle_wait(mail, seconds):
+def idle_wait(mail, seconds, stop_on_new=False):
     """
     Send IDLE and wait up to seconds, as a mail app waits for new mail.
 
-    Returns (tag, new) where new counts the EXISTS updates that arrived, so the
-    caller can fetch the new messages. idle_done() ends the IDLE. Python 3.12's
-    imaplib has no IDLE, so this uses its internals; the wait uses gevent, which
-    Locust runs on, because a socket timeout would break imaplib's reader.
+    Returns (tag, new, first_new_at): new counts the EXISTS updates that arrived,
+    and first_new_at is the time.monotonic() when the first one did, or None.
+    With stop_on_new it returns at the first one. idle_done() ends the IDLE.
+    Python 3.12's imaplib has no IDLE, so this uses its internals; the wait uses
+    gevent, which Locust runs on, because a socket timeout would break imaplib's
+    reader.
     """
+    import time
+
     import gevent  # only available under Locust
 
     tag = mail._new_tag()
@@ -115,7 +119,7 @@ def idle_wait(mail, seconds):
     line = mail.readline()
     if not line.startswith(b"+"):
         raise IMAPFailure("rejected" if b" NO " in line else "protocol", f"IDLE {line.decode('utf-8', 'replace')}")
-    new = 0
+    new, first_new_at = 0, None
     # The connection's socket timeout (LOAD_TEST_TIMEOUT) is for replies. A
     # quiet mailbox sends nothing during IDLE, so lift it while waiting and let
     # gevent's timer end the wait.
@@ -132,9 +136,13 @@ def idle_wait(mail, seconds):
                     raise IMAPFailure("connection", f"IDLE {line.decode('utf-8', 'replace')}")
                 if line.rstrip().upper().endswith(b" EXISTS"):
                     new += 1
+                    if first_new_at is None:
+                        first_new_at = time.monotonic()
+                    if stop_on_new:
+                        break
     finally:
         sock.settimeout(reply_timeout)
-    return tag, new
+    return tag, new, first_new_at
 
 
 def idle_done(mail, tag):

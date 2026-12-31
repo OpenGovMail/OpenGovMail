@@ -145,7 +145,7 @@ class IMAPReader(_IMAPUser):
         if seconds < 1:
             return 0  # running late: go straight to the next action
         try:
-            idle_tag, new = idle_wait(mail, seconds)
+            idle_tag, new, _ = idle_wait(mail, seconds)
         except Exception as e:  # noqa: BLE001 - classified and reported below
             failure = failure_from_exception(e)
             with timed(self.environment, "IMAP", "idle", failure_from_exception, ctx):
