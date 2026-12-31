@@ -74,7 +74,7 @@ class IMAPLoadTester(User):
             self.mail_host, config.IMAP_PORT, ssl_context=self.tls, timeout=self.timeout
         )
         try:
-            ok(mail.login(self.user_account["username"], self.user_account["password"]), "LOGIN")
+            ok(mail.login(self.user_account["email"], self.user_account["password"]), "LOGIN")
         except BaseException:
             mail.shutdown()
             raise

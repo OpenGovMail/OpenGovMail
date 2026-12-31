@@ -52,7 +52,7 @@ class SMTPLoadTester(User):
             expect(server.ehlo(), 250)
             server.starttls(context=self.tls)  # raises unless 220; verifies the certificate
             expect(server.ehlo(), 250)
-            server.login(self.user_account["username"], self.user_account["password"])
+            server.login(self.user_account["email"], self.user_account["password"])
         except BaseException:
             server.close()
             raise
