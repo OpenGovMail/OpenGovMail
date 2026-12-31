@@ -54,8 +54,8 @@ tolerations: []
 
 affinity: {}
 
+# The StatefulSet always creates this volume; there is no switch to turn it off.
 persistence:
-  enabled: true
   storageClass: ""
   accessMode: ReadWriteOnce
   size: 1Gi
