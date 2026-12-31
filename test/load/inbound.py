@@ -7,12 +7,12 @@ import time
 import uuid
 from email.utils import formatdate
 
-import gevent
 from locust import User, constant, tag, task
 
 import config
 import messages
-from delivery import TOKEN_HEADER, Tracker, tokens_in_fetch
+import trackers
+from delivery import TOKEN_HEADER, tokens_in_fetch
 from imap_tester import _IMAPUser, close, sign_in
 from imap_util import IMAPFailure, failure_from_exception, idle_done, idle_wait, ok
 from reporting import Schedule, report, timed
@@ -30,33 +30,8 @@ EHLO_NAME = "loadgen.test"
 # next IDLE raises no EXISTS; renewing finds it within this time.
 RESYNC_SECONDS = 10
 
-_tracker = None
-
-
 def get_tracker(environment):
-    """The process's one Tracker, with its loss check running."""
-    global _tracker
-    if _tracker is None:
-        def report_delivery(name, started, seconds, failure=None, context=None):
-            report(environment, "INBOUND", name, started, seconds, failure=failure,
-                   context={"user": "DeliveryWatcher", **(context or {})})
-
-        _tracker = Tracker(report_delivery, config.loss_seconds())
-        gevent.spawn(_check_lost, _tracker)
-        environment.events.test_stop.add_listener(_log_unresolved)
-    return _tracker
-
-
-def _check_lost(tracker):
-    while True:
-        gevent.sleep(1)
-        tracker.check()
-
-
-def _log_unresolved(**_):
-    if _tracker is not None and _tracker.pending:
-        logger.info("%d inbound messages were still on their way when the test stopped; "
-                    "they count neither as delivered nor as lost", len(_tracker.pending))
+    return trackers.get_tracker(environment, "INBOUND", "DeliveryWatcher")
 
 
 class InboundSender(User):

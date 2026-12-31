@@ -8,8 +8,18 @@ logger = logging.getLogger(__name__)
 TOKEN_HEADER = "X-Load-Test-Token"
 LOST = "lost"
 DUPLICATE = "duplicate"
+DKIM = "dkim"
+# What outbound_sink.py writes for each message, one CSV row per line.
+SINK_COLUMNS = ("arrived", "token", "dkim", "dkim_error", "bytes", "client")
 
 _TOKEN = re.compile(rb"^X-Load-Test-Token:[ \t]*([0-9A-Za-z]+)", re.I | re.M)
+
+
+def token_in(message):
+    """The token in a message's headers, or None."""
+    head = message.split(b"\r\n\r\n", 1)[0].split(b"\n\n", 1)[0]
+    found = _TOKEN.search(head)
+    return found.group(1).decode() if found else None
 _UID = re.compile(rb"\bUID (\d+)")
 
 
@@ -34,8 +44,7 @@ def tokens_in_fetch(fetch_data, after_uid):
         uid = _UID.search(item[0] or b"")
         if not uid or int(uid.group(1)) <= after_uid:
             continue  # "n:*" returns the last message even when it's older than n
-        token = _TOKEN.search(item[1] or b"")
-        found.append((int(uid.group(1)), token.group(1).decode() if token else None))
+        found.append((int(uid.group(1)), token_in(item[1] or b"")))
     return found
 
 
@@ -55,6 +64,7 @@ class Tracker:
         self.clock = clock
         self.pending = {}     # token -> (started wall time, start on clock, recipient, late_ms)
         self.delivered = {}   # token -> UID it arrived as
+        self.early = {}       # token -> [(uid, at, failure)] of arrivals not yet sent, as far as we know
         self.watched = {}     # address -> number of watchers on it
 
     def watch(self, address):
@@ -72,34 +82,73 @@ class Tracker:
     def accepted(self, token, recipient, started, start, late_ms):
         """The server answered 250 to the message, which a session started at start."""
         self.pending[token] = (started, start, recipient, late_ms)
+        for arrival in self.early.pop(token, ()):  # it arrived before the sender read the 250
+            self.arrived(token, *arrival)
 
-    def arrived(self, token, uid, at):
+    def arrived(self, token, uid, at, failure=None):
         """
-        A watcher saw the message carrying token, as uid, at time at on clock.
+        The message carrying token was seen, as uid, at time at on clock.
 
         Two watchers on one mailbox both see each message under the same UID; the
         same token under another UID means the server stored the message twice.
+        A failure, such as a bad DKIM signature, makes the delivery a failure that
+        still gives its time. Returns True for the first arrival of a message
+        this Tracker sent.
         """
         if token in self.pending:
             started, start, recipient, late_ms = self.pending.pop(token)
             self.delivered[token] = uid
-            self.report("delivery", started, at - start,
+            self.report("delivery", started, at - start, failure=failure,
                         context={"late_ms": late_ms, "detail": token})
-        elif token in self.delivered and self.delivered[token] != uid:
-            self.report("delivery", time.time(), 0.0,
-                        failure=DeliveryFailure(DUPLICATE, "a message was stored twice"),
-                        context={"detail": token})
-        # Otherwise it's from another process or an earlier run: not ours to judge.
+            return True
+        if token in self.delivered:
+            if self.delivered[token] != uid:
+                self.report("delivery", time.time(), 0.0,
+                            failure=DeliveryFailure(DUPLICATE, "a message was stored twice"),
+                            context={"detail": token})
+        else:
+            # From another process or an earlier run, or one whose sender hasn't
+            # read the 250 yet: keep it for a while in case it's the last kind.
+            self.early.setdefault(token, []).append((uid, at, failure))
+        return False
 
     def check(self):
         """Report every pending message older than loss_seconds as lost."""
         now = self.clock()
+        for token, arrivals in list(self.early.items()):
+            if now - arrivals[0][1] > self.loss_seconds:
+                del self.early[token]
         for token, (started, start, recipient, late_ms) in list(self.pending.items()):
             if now - start > self.loss_seconds:
                 del self.pending[token]
-                logger.warning("Lost message %s to %s: accepted %.0f s ago and not in the inbox",
+                logger.warning("Lost message %s to %s: accepted %.0f s ago and not delivered",
                                token, recipient, now - start)
                 self.report("delivery", started, now - start,
                             failure=DeliveryFailure(
-                                LOST, f"accepted but not in the inbox within {self.loss_seconds:g} s"),
+                                LOST, f"accepted but not delivered within {self.loss_seconds:g} s"),
                             context={"late_ms": late_ms, "detail": token})
+
+
+def dkim_failure(result, error):
+    """A DeliveryFailure for a sink DKIM result other than pass, or None."""
+    if result == "pass":
+        return None
+    if result == "none":
+        return DeliveryFailure(DKIM, "the message has no DKIM signature")
+    logger.warning("DKIM signature doesn't verify: %s", error)
+    return DeliveryFailure(DKIM, "the DKIM signature doesn't verify")
+
+
+def sink_arrival(row, number, tracker):
+    """Pass row number of outbound_sink.py's log to tracker. Skips the header and bad rows."""
+    if len(row) != len(SINK_COLUMNS) or row[0] == SINK_COLUMNS[0]:
+        return
+    fields = dict(zip(SINK_COLUMNS, row))
+    if not fields["token"]:
+        return
+    try:
+        arrived = float(fields["arrived"])
+    except ValueError:
+        return
+    tracker.arrived(fields["token"], number, arrived,
+                    failure=dkim_failure(fields["dkim"], fields["dkim_error"]))

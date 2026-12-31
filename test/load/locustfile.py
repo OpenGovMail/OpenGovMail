@@ -7,6 +7,8 @@ Locust finds the user classes imported here:
 - IMAPSignIn (tag signin): signs in and out on port 993, to measure ThunderID
 - InboundSender and DeliveryWatcher (tag inbound): mail from other servers on
   port 25, and the time until it's in the recipient's inbox, and any lost
+- OutboundSender (tag outbound): mail to remote.test on port 587, through the
+  Postfix queue and OpenDKIM, timed until outbound_sink.py has it
 
 Every request is also written to a raw CSV file per process in
 LOAD_TEST_RAW_DIR (results/raw by default).
@@ -23,11 +25,12 @@ from locust.runners import MasterRunner
 import config
 from imap_tester import IMAPReader, IMAPSignIn
 from inbound import DeliveryWatcher, InboundSender
+from outbound import OutboundSender
 from reporting import RawLog
 from smtp_tester import SMTPSender
 from user_manager import TestUserManager
 
-__all__ = ["SMTPSender", "IMAPReader", "IMAPSignIn", "InboundSender", "DeliveryWatcher"]
+__all__ = ["SMTPSender", "IMAPReader", "IMAPSignIn", "InboundSender", "DeliveryWatcher", "OutboundSender"]
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +52,7 @@ def drop_users_without_tasks(environment):
 
     kept = [uc for uc in environment.user_classes if any(runs(t) for t in uc.tasks)]
     if not kept:
-        raise config.ConfigError("No task matches --tags and --exclude-tags. The tags are smtp, imap, signin and inbound.")
+        raise config.ConfigError("No task matches --tags and --exclude-tags. The tags are smtp, imap, signin, inbound and outbound.")
     environment.user_classes = kept
 
 
@@ -76,6 +79,8 @@ def check_settings(environment, **_kwargs):
             config.mail_host(None)
         # In a distributed run only the workers send mail, so only they need users.
         if not isinstance(environment.runner, MasterRunner):
+            if OutboundSender in environment.user_classes:
+                config.check_sink()
             users = TestUserManager.load()
             logger.info("Loaded %d test users from %s", len(users), config.USERS_FILE)
             start_raw_log(environment)
