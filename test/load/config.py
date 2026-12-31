@@ -46,6 +46,37 @@ def timeout():
     return _positive_float("LOAD_TEST_TIMEOUT", 30.0)
 
 
+# How much load each Locust user offers. Every one is a fixed schedule, so a
+# slow server makes requests start late (and that lateness is logged) instead
+# of quietly lowering the load.
+
+def send_interval():
+    """Seconds between messages from one SMTPSender."""
+    return _positive_float("LOAD_TEST_SEND_INTERVAL", 60.0)
+
+
+def think_time():
+    """(min, max) seconds a mail app waits in IDLE between two actions."""
+    low = _positive_float("LOAD_TEST_THINK_MIN", 30.0)
+    high = _positive_float("LOAD_TEST_THINK_MAX", 90.0)
+    if high < low:
+        raise ConfigError(f"LOAD_TEST_THINK_MAX ({high}) must be at least LOAD_TEST_THINK_MIN ({low})")
+    return low, high
+
+
+def session_minutes():
+    """Mean minutes a mail app stays signed in before it signs out and back in."""
+    return _positive_float("LOAD_TEST_SESSION_MINUTES", 15.0)
+
+
+def signin_interval():
+    """Seconds between sign-ins from one IMAPSignIn."""
+    return _positive_float("LOAD_TEST_SIGNIN_INTERVAL", 10.0)
+
+
+RAW_DIR = Path(os.environ.get("LOAD_TEST_RAW_DIR") or HERE / "results" / "raw")
+
+
 def mail_host(host):
     """
     The mail server's hostname from Locust's --host.
@@ -79,6 +110,10 @@ def tls_context():
 def check():
     """Raise ConfigError if a setting that doesn't depend on --host is wrong."""
     timeout()
+    send_interval()
+    think_time()
+    session_minutes()
+    signin_interval()
     if CA_FILE is not None:
         if not os.path.isfile(CA_FILE):
             raise ConfigError(f"LOAD_TEST_CA_FILE {CA_FILE!r} doesn't exist.")

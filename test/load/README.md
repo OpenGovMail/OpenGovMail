@@ -2,14 +2,31 @@
 
 This load test sends mail and reads mailboxes on an OpenGovMail server with [Locust](https://locust.io/), so you can see how the server behaves under load. It signs in as users that already exist on the server and checks every reply. A request counts as successful only when the server gives the reply a working mail app expects.
 
-The test uses two kinds of Locust user:
+The test has three kinds of Locust user. Each behaves like a mail app:
 
-| User | Tag | What it does |
+| User | Tag | What it does | Requests it reports |
+|---|---|---|---|
+| `SMTPSender` | `smtp` | Sends one message every `LOAD_TEST_SEND_INTERVAL` seconds, each on its own connection to port 587, to one random test user | `connect`, `starttls`, `auth`, `data`, and `send` for the whole session |
+| `IMAPReader` | `imap` | Stays signed in on port 993. It waits in IDLE between actions, fetches new mail when IDLE reports it, and signs out and back in from time to time | `connect`, `login`, `list`, `select`, `idle`, `fetch_new`, the actions below, `logout` |
+| `IMAPSignIn` | `signin` | Signs in and out every `LOAD_TEST_SIGNIN_INTERVAL` seconds. Each sign-in checks the password with ThunderID, so this measures ThunderID on its own | `connect`, `login`, `logout` |
+
+After each think time, an `IMAPReader` does one of these actions. The shares are in `READ_ACTIONS` in `imap_tester.py`:
+
+| Action | Share | What it does |
 |---|---|---|
-| `SMTPLoadTester` | `smtp` | Connects to port 587, upgrades with STARTTLS, signs in and sends plain text, HTML, attachment and bulk messages to other test users |
-| `IMAPLoadTester` | `imap` | Connects to port 993 over TLS, signs in, then checks the inbox, lists folders or fetches the newest messages |
+| `fetch_headers` | 40% | Fetches the headers, flags and sizes of the newest 20 messages |
+| `fetch_body` | 20% | Fetches one whole message from the newest 50, without marking it read |
+| `status` | 15% | Gets the message counts of every folder |
+| `list` | 10% | Lists the folders |
+| `search` | 5% | Searches subjects for a word |
+| `flag` | 7% | Sets or clears `\Seen` or `\Flagged` on one message |
+| `move` | 3% | Moves one message to the `Archive` folder, which it creates if needed. Raven has no `MOVE` command, so it copies the message, marks it deleted and expunges it, as mail apps do |
 
-Each task opens its own connection. Locust reports the connection and sign-in as `login`, and the rest of the task under the task's name.
+Messages are 70% about 4 KB, 25% about 40 KB and 5% with a 1 MB attachment. Each one is built before its clock starts, so only the server's time is measured.
+
+Every user keeps to a fixed schedule. If a request runs long, the next one starts late instead of being skipped, and the lateness is logged with it. A server that slows down therefore can't lower the load or hide slow requests.
+
+A failed step is reported on that step and on `send`, so Locust's `Aggregated` row counts it twice. The raw log below has one row per request, for exact numbers.
 
 ## Before you begin
 
@@ -80,24 +97,28 @@ The mail server comes from Locust's `--host` option. Everything else comes from 
 | `LOAD_TEST_CA_FILE` | The system's trusted CAs | A PEM file with the CA that signed the server's certificate |
 | `LOAD_TEST_USERS_FILE` | `test_data/users.csv` in this folder | The users file |
 | `LOAD_TEST_TIMEOUT` | `30` | Seconds to wait for a reply before a request fails as `timeout` |
+| `LOAD_TEST_SEND_INTERVAL` | `60` | Seconds between messages from one `SMTPSender`. 100 senders at 60 send 6,000 messages an hour |
+| `LOAD_TEST_THINK_MIN`, `LOAD_TEST_THINK_MAX` | `30`, `90` | Range of seconds an `IMAPReader` waits in IDLE between actions |
+| `LOAD_TEST_SESSION_MINUTES` | `15` | Average minutes an `IMAPReader` stays signed in before it signs out and back in |
+| `LOAD_TEST_SIGNIN_INTERVAL` | `10` | Seconds between sign-ins from one `IMAPSignIn` |
+| `LOAD_TEST_RAW_DIR` | `results/raw` in this folder | Where the raw request log goes |
 
 The test always verifies the server's certificate and hostname, and you can't turn that off. Connect with the hostname on the certificate. If the load generator can't resolve it, add it to `/etc/hosts`.
 
-The test stops at start, with exit status 1, if the host, the users file or the CA file is missing or wrong.
+The test stops at start, with exit status 1, if the host, the users file, the CA file or another setting is missing or wrong.
 
 ## Run the test
 
-Run the test without the web UI, for 5 minutes with 20 users, and save the results:
+Run the test without the web UI, for 5 minutes with 30 users, and save the results:
 
 ```bash
-mkdir -p results
 LOAD_TEST_CA_FILE=<path to ca.pem> locust -f locustfile.py \
   --headless --host mail.example.com \
-  --users 20 --spawn-rate 2 --run-time 5m \
+  --users 30 --spawn-rate 2 --run-time 5m \
   --csv results/run --html results/run.html
 ```
 
-To run only one kind of user, add `--tags smtp` or `--tags imap`.
+Locust shares the users among `SMTPSender`, `IMAPReader` and `IMAPSignIn` by their weights, 3, 2 and 1. To run some of them only, name them after the options, for example `IMAPReader`, or add `--tags smtp`, `--tags imap` or `--tags signin`.
 
 To use the web UI instead, leave out `--headless`, `--users`, `--spawn-rate` and `--run-time`, and open `http://localhost:8089`.
 
@@ -119,9 +140,24 @@ Locust exits with status 1 if any request failed. Each failure starts with its e
 
 A rate-limit or greylisting reply is a failure, because a mail app would have to retry. The rate the server can sustain is the rate it reaches without them.
 
+### The raw request log
+
+Each Locust process writes every request to its own CSV file in `results/raw/`, named `requests-<time>-<host>-<process>.csv`. Locust's own CSV includes the warm-up and rounds the times, so the analysis uses these files instead. The columns are:
+
+| Column | Meaning |
+|---|---|
+| `started` | When the request started, in Unix seconds |
+| `user` | The Locust user class that made it |
+| `type`, `name` | `SMTP` or `IMAP`, and the request name from the tables above |
+| `response_ms` | How long the server took, in milliseconds |
+| `late_ms` | How late the request started against its schedule, in milliseconds. Add it to `response_ms` for the time a user would have waited |
+| `bytes` | Bytes sent or fetched |
+| `ok` | `1` for success, `0` for failure |
+| `error_class`, `error` | For a failure, the error class and the message |
+
 ## Run the unit tests
 
-The unit tests check how replies are classified and how settings are read. They need only Python:
+The unit tests check how replies are classified, how settings are read, the message mix, the schedule, the raw log and IMAP parsing. They need only Python:
 
 ```bash
 python3 -m unittest -v

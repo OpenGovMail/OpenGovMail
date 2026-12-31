@@ -21,16 +21,14 @@ import random
 import re
 import smtplib
 import sys
-import textwrap
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from email import policy
-from email.message import EmailMessage
 from email.utils import formatdate
 
 import config
+import messages
 from smtp_replies import (CONNECTION, GREYLISTED, RATE_LIMITED, TEMPORARY, TIMEOUT,
                           SMTPFailure, check_refused, expect, failure_from_exception)
 from user_manager import load_users
@@ -48,51 +46,26 @@ SIZE_MIX = ((0.70, 4 * 1024, False), (0.25, 40 * 1024, False), (0.05, 256 * 1024
 # Dates count back from here, one message every 3 hours, so they're the same every run.
 NEWEST_DATE = datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp()
 
-_WORDS = (
-    "account action agenda answer approve budget calendar change contract cost "
-    "customer data deadline decision draft estimate feedback figure follow forecast "
-    "invoice issue meeting minutes month notes office order plan policy priority "
-    "project proposal quarter question release report request review risk schedule "
-    "service status summary supplier support team thanks update week"
-).split()
-
 _STATUS = re.compile(rb"MESSAGES (\d+)")
 
 
 def build_message(seed, recipient, index):
     """Message number index (0-based) for recipient. The same arguments give the same bytes."""
-    rng = random.Random(f"{seed}:{recipient}:{index}")
-    pick, size, attachment = rng.random(), SIZE_MIX[-1][1], SIZE_MIX[-1][2]
-    for share, size, attachment in SIZE_MIX:
-        if pick < share:
-            break
-        pick -= share
-    text_size = 2 * 1024 if attachment else size
-    words, length = [], 0
-    while length < text_size:
-        word = rng.choice(_WORDS)
-        words.append(word)
-        length += len(word) + 1
-
-    msg = EmailMessage()
-    msg["From"] = SENDER
-    msg["To"] = recipient
-    msg["Subject"] = " ".join(rng.choices(_WORDS, k=6)).capitalize()
-    msg["Date"] = formatdate(NEWEST_DATE - index * 3 * 3600)
-    msg["Message-ID"] = f"<seed{seed}.{index}.{recipient.replace('@', '.')}@{EHLO_NAME}>"
-    msg["X-Load-Test-Seed"] = str(seed)
-    msg.set_content(textwrap.fill(" ".join(words), 72) + "\n")
-    if attachment:
-        msg.add_attachment(rng.randbytes(size), maintype="application",
-                           subtype="octet-stream", filename=f"attachment-{index}.bin")
-        # Python picks a random MIME boundary otherwise, which changes the bytes.
-        msg.set_boundary(f"seed-boundary-{rng.getrandbits(64):016x}")
-    return msg.as_bytes(policy=policy.SMTP)
+    return messages.build(
+        random.Random(f"{seed}:{recipient}:{index}"),
+        sender=SENDER,
+        recipient=recipient,
+        mix=SIZE_MIX,
+        date=formatdate(NEWEST_DATE - index * 3 * 3600),
+        message_id=f"<seed{seed}.{index}.{recipient.replace('@', '.')}@{EHLO_NAME}>",
+        headers={"X-Load-Test-Seed": str(seed)},
+        attachment_name=f"attachment-{index}.bin",
+    )
 
 
 def average_size():
     """Approximate bytes per message for SIZE_MIX, counting base64 for attachments."""
-    return sum(share * (2048 + size * 4 / 3 if att else size) for share, size, att in SIZE_MIX)
+    return messages.average_size(SIZE_MIX)
 
 
 def inbox_count(host, user, tls):

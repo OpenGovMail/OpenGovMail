@@ -2,8 +2,12 @@
 """
 Locust finds the user classes imported here:
 
-- SMTPLoadTester (tag smtp): sends mail on port 587 with STARTTLS and AUTH
-- IMAPLoadTester (tag imap): reads mail on port 993 over TLS
+- SMTPSender (tag smtp): sends one message per connection on port 587
+- IMAPReader (tag imap): a mail app that stays signed in on port 993, with IDLE
+- IMAPSignIn (tag signin): signs in and out on port 993, to measure ThunderID
+
+Every request is also written to a raw CSV file per process in
+LOAD_TEST_RAW_DIR (results/raw by default).
 
 Run it from this folder with `locust -f locustfile.py --host <mail server>`.
 README.md describes the settings.
@@ -15,11 +19,12 @@ from locust import events
 from locust.runners import MasterRunner
 
 import config
-from imap_tester import IMAPLoadTester
-from smtp_tester import SMTPLoadTester
+from imap_tester import IMAPReader, IMAPSignIn
+from reporting import RawLog
+from smtp_tester import SMTPSender
 from user_manager import TestUserManager
 
-__all__ = ["SMTPLoadTester", "IMAPLoadTester"]
+__all__ = ["SMTPSender", "IMAPReader", "IMAPSignIn"]
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +46,17 @@ def drop_users_without_tasks(environment):
 
     kept = [uc for uc in environment.user_classes if any(runs(t) for t in uc.tasks)]
     if not kept:
-        raise config.ConfigError("No task matches --tags and --exclude-tags. The tags are smtp and imap.")
+        raise config.ConfigError("No task matches --tags and --exclude-tags. The tags are smtp, imap and signin.")
     environment.user_classes = kept
+
+
+def start_raw_log(environment):
+    """Write every request this process makes to its own raw CSV file."""
+    raw = RawLog(config.RAW_DIR)
+    environment.events.request.add_listener(raw.on_request)
+    environment.events.test_stop.add_listener(raw.flush)
+    environment.events.quitting.add_listener(raw.close)
+    logger.info("Logging every request to %s", raw.path)
 
 
 @events.init.add_listener
@@ -61,6 +75,7 @@ def check_settings(environment, **_kwargs):
         if not isinstance(environment.runner, MasterRunner):
             users = TestUserManager.load()
             logger.info("Loaded %d test users from %s", len(users), config.USERS_FILE)
+            start_raw_log(environment)
     except config.ConfigError as e:
         logger.error("Can't start the load test: %s", e)
         sys.exit(1)
