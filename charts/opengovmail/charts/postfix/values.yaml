@@ -30,6 +30,8 @@ probes:
 
 resources: {}
 
+podAnnotations: {}
+
 nodeSelector: {}
 tolerations: []
 affinity: {}
