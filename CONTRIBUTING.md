@@ -4,6 +4,8 @@
 
 Thank you for wanting to contribute to OpenGovMail. Contributions of any size are welcome: bug reports, documentation fixes, chart changes and new features.
 
+If OpenGovMail is useful to you, star [the repository](https://github.com/OpenGovMail/OpenGovMail) on GitHub. It helps other people find the project.
+
 ## OpenGovMail overview
 
 OpenGovMail is a self-hosted email and collaboration platform, installed with one Helm chart on Kubernetes. [Overview of the architecture](docs/concepts/architecture.md) explains the parts. This repository holds:
