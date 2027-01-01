@@ -46,7 +46,15 @@ Run these steps before you start writing code, not just at the end.
    git switch -c <issue-number>-<short-description> upstream/main
    ```
 
-6. **Make the change** in commits that follow [Conventional Commits](https://www.conventionalcommits.org/), for example `fix(charts): make OpenDKIM sign outgoing mail`.
+6. **Make the change** in signed commits that follow [Conventional Commits](https://www.conventionalcommits.org/), for example `fix(charts): make OpenDKIM sign outgoing mail`.
+   - `main` accepts only signed commits. Before your first commit, check that signing is on:
+
+     ```bash
+     git config --get commit.gpgsign
+     ```
+
+     If it doesn't print `true`, set up signing as "Sign your commits" in [CONTRIBUTING.md](../../../CONTRIBUTING.md) describes.
+   - Don't turn signing off with `--no-gpg-sign` or `-c commit.gpgsign=false`.
 
 7. **Open the pull request** against `OpenGovMail/OpenGovMail` `main`, as a draft at first:
    - Fill in every section of [the pull request template](../../../.github/pull_request_template.md), including how you tested the change.
@@ -64,5 +72,6 @@ Run these steps before you start writing code, not just at the end.
 - [ ] An open issue describes the change, and nobody else is working on it
 - [ ] The issue has a comment saying you're working on it
 - [ ] The branch is named `<issue-number>-<short-description>`
+- [ ] Every commit in the pull request is signed
 - [ ] The pull request description links the issue with `Closes #<number>` or `Part of #<number>`
 - [ ] The pull request contains only the change the issue describes
