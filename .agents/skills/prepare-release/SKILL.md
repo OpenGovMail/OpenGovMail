@@ -66,7 +66,7 @@ Contributors don't edit `CHANGELOG.md` in their pull requests. The release pull 
 
    Title the pull request `chore(release): prepare v<version>`. List the pull requests you left out of the changelog in its description, so the maintainer can check them.
 
-9. **Stop there.** After the pull request merges, a maintainer tags the merge commit `v<version>` and pushes the tag. The Release workflow then publishes the images and the chart, and creates the GitHub release with the notes from the version's section of `CHANGELOG.md`. Don't create or push tags yourself.
+9. **Stop there.** After the pull request merges, a maintainer tags the merge commit `v<version>` and pushes the tag. The Release workflow then publishes the images and the chart, and creates the GitHub release with the notes from the version's section of `CHANGELOG.md`, followed by a Contributors list it builds from the commits. Don't add contributors to `CHANGELOG.md`, and don't create or push tags yourself.
 
 ## Done when
 

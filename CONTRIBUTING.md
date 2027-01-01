@@ -196,6 +196,8 @@ After it merges, the maintainer tags the merge commit `v<version>` and pushes th
    - Packages the chart, with the ThunderID and Nextcloud charts in it, and pushes it to `oci://ghcr.io/opengovmail/charts/opengovmail`. If the chart `version` doesn't match the tag, this step fails and pushes nothing.
 3. Creates the GitHub release, with that changelog section as its notes, after the images and the chart are published. A tag with a suffix, such as `v1.0.0-rc.1`, becomes a pre-release.
 
+The release notes end with a Contributors list: the GitHub users who authored a commit since the previous release, without bots. The workflow builds it from the commits, so nobody writes names in `CHANGELOG.md`. Pre-release tags don't count as a previous release, so `v1.0.0` credits everyone since `v0.9.0`. If the list can't be built, the release goes ahead without it.
+
 If a job fails for a passing reason, such as a network error, re-run the failed jobs. If the fix needs a new commit, delete the tag, then tag the fixed commit and push the tag again.
 
 The first time the chart is published, a maintainer sets the `charts/opengovmail` package on GitHub to public, so users can install it without signing in.

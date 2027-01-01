@@ -1,8 +1,9 @@
 name: Release
 
 # A release tag (v0.7.0) publishes the images and the chart, then creates the
-# GitHub release with the notes from the tag's section of CHANGELOG.md. The
-# release comes last, so it never points to an image or chart that isn't there.
+# GitHub release with the notes from the tag's section of CHANGELOG.md and a list
+# of the people who contributed since the previous release. The release comes
+# last, so it never points to an image or chart that isn't there.
 # A tag with a suffix (v1.0.0-rc.1) becomes a pre-release.
 on:
   push:
@@ -19,17 +20,18 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'OpenGovMail/OpenGovMail'
     outputs:
-      notes: ${{ steps.notes.outputs.notes }}
+      notes: ${{ steps.output.outputs.notes }}
     steps:
+      # The whole history, so git describe can find the previous release tag.
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       # Takes the lines between "## [<version>]" and the next version heading
       # or the compare links at the end of the file.
       - name: Extract the notes for this version
-        id: notes
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           awk -v heading="## [$VERSION]" '
@@ -41,6 +43,36 @@ jobs:
             echo "::error file=CHANGELOG.md::CHANGELOG.md has no notes under ## [$VERSION]"
             exit 1
           fi
+
+      # Credits the GitHub users who authored a commit since the previous release,
+      # without bots such as Dependabot. Pull requests are squash-merged, so each
+      # one is credited to the person who opened it. A pre-release tag doesn't count
+      # as a previous release, so v1.0.0 credits everyone since v0.9.0, not only
+      # those since v1.0.0-rc.1. A failed lookup leaves the list out instead of
+      # holding up the release.
+      - name: List the contributors
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! PREV=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*-*' "$GITHUB_REF_NAME^" 2>/dev/null); then
+            echo "::notice::No earlier release tag, so the notes list no contributors"
+            exit 0
+          fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/compare/$PREV...$GITHUB_REF_NAME" --paginate \
+              --jq '.commits[] | select(.author.type == "User") | .author.login' > logins.txt; then
+            echo "::warning::Couldn't list the contributors since $PREV, so the notes list none"
+            exit 0
+          fi
+          if [ -s logins.txt ]; then
+            {
+              printf '\n### Contributors\n\n'
+              sort -fu logins.txt | sed 's/^/- @/'
+            } >> notes.md
+          fi
+
+      - name: Pass the notes on
+        id: output
+        run: |
           {
             echo 'notes<<CHANGELOG_EOF'
             cat notes.md
