@@ -52,7 +52,7 @@ Give secrets on the command line. Do not put them in the values file. Read [Secr
 | `unbound.enabled` | Run Unbound, a DNS resolver for Rspamd's blocklist lookups. | `false` |
 | `valkey.enabled` | Run Valkey, Rspamd's storage. | `false` |
 | `valkey.networkPolicy.enabled` | Create a NetworkPolicy that limits which pods can connect to Valkey. Needs a network plugin that enforces NetworkPolicy. | `false` |
-| `valkey.networkPolicy.allowedIngressFrom` | Pods allowed to connect to Valkey, as NetworkPolicy `from` entries. Empty allows every pod in the same namespace. To allow only Rspamd, match its label `app.kubernetes.io/name: rspamd`. | `[{podSelector: {matchLabels: {app.kubernetes.io/name: rspamd}}}]` |
+| `valkey.networkPolicy.allowedIngressFrom` | Pods allowed to connect to Valkey, as NetworkPolicy `from` entries. Empty allows every pod in the same namespace. To allow only Rspamd, match its label `app.kubernetes.io/name: rspamd`. | `[]` |
 | `unbound.networkPolicy.enabled` | Create a NetworkPolicy that limits which pods can connect to Unbound. Needs a network plugin that enforces NetworkPolicy. | `false` |
 | `unbound.networkPolicy.allowedIngressFrom` | Pods allowed to connect to Unbound, as NetworkPolicy `from` entries. Empty allows every pod in the same namespace. To allow only Rspamd, match its label `app.kubernetes.io/name: rspamd`. | `[]` |
 
