@@ -159,3 +159,13 @@ readinessProbe:
   periodSeconds: 10
   timeoutSeconds: 5
   failureThreshold: 3
+
+networkPolicy:
+  enabled: false
+  # Pods allowed to connect. Empty allows only pods in the same namespace.
+  allowedIngressFrom: []
+  # Example: allow only Rspamd, Unbound's only client in OpenGovMail.
+  # allowedIngressFrom:
+  #   - podSelector:
+  #       matchLabels:
+  #         app.kubernetes.io/name: rspamd

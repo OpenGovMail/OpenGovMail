@@ -32,6 +32,22 @@ Unbound runs as the image's `unbound` user (UID 101, GID 102) from the start, wi
 - To let a non-root user listen on port 53, the pod sets the sysctl `net.ipv4.ip_unprivileged_port_start=53`. Kubernetes treats it as a safe sysctl since version 1.22, so the node needs no extra setting.
 - `/var/unbound` belongs to the `unbound` user. It holds the root hints and the DNSSEC trust anchor, which Unbound rewrites when the root key rolls over.
 
+## Network policy
+
+Unbound accepts DNS queries on port 53 over UDP and TCP from any pod in the cluster. Set `unbound.networkPolicy.enabled: true` in your values file to limit who can connect. In OpenGovMail, Rspamd is Unbound's only client, so allow only its pods:
+
+```yaml
+unbound:
+  networkPolicy:
+    enabled: true
+    allowedIngressFrom:
+      - podSelector:
+          matchLabels:
+            app.kubernetes.io/name: rspamd
+```
+
+The policy takes effect only if your cluster's network plugin (its CNI) enforces NetworkPolicy. With the default, `unbound.networkPolicy.enabled: false`, nothing changes for existing installs. Empty `allowedIngressFrom` allows every pod in the same namespace. The policy also always admits the chart's `helm test` pod, so the test can reach Unbound with the policy on.
+
 ## Test it
 
 Run the Helm test after installing the chart:
@@ -43,8 +59,7 @@ helm test <release-name> -n <namespace> --logs
 The test uses a BusyBox pod to resolve `example.com` through the Unbound
 Service on its configured port. The test fails if the DNS lookup fails.
 
-To check DNS resolution and blocklist lookups manually, run these commands
-from any pod in the namespace that has `dig` installed:
+To check DNS resolution and blocklist lookups manually, run these commands from a pod in the namespace that has `dig` installed. If you set a custom `allowedIngressFrom`, such as only Rspamd pods, that pod must match one of its entries, or the NetworkPolicy blocks it:
 
 ```bash
 # A normal lookup
