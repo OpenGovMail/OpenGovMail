@@ -46,7 +46,7 @@ unbound:
             app.kubernetes.io/name: rspamd
 ```
 
-The policy takes effect only if your cluster's network plugin (its CNI) enforces NetworkPolicy. With the default, `unbound.networkPolicy.enabled: false`, nothing changes for existing installs. Empty `allowedIngressFrom` allows every pod in the same namespace. The chart's `helm test` pod is always admitted by the policy so that `helm test` can run; this does not guarantee the test will pass, only that the NetworkPolicy itself will not block it.
+The policy takes effect only if your cluster's network plugin (its CNI) enforces NetworkPolicy. With the default, `unbound.networkPolicy.enabled: false`, nothing changes for existing installs. Empty `allowedIngressFrom` allows every pod in the same namespace. The policy also always admits the chart's `helm test` pod, so the test can reach Unbound with the policy on.
 
 ## Test it
 
@@ -56,9 +56,10 @@ Run the Helm test after installing the chart:
 helm test <release-name> -n <namespace> --logs
 ```
 
-The test uses a BusyBox pod to resolve `example.com` through the Unbound Service on its configured port. The test fails if the DNS lookup fails.
+The test uses a BusyBox pod to resolve `example.com` through the Unbound
+Service on its configured port. The test fails if the DNS lookup fails.
 
-To check DNS resolution and blocklist lookups manually, run these commands from a pod in the namespace that has `dig` installed. When a custom `allowedIngressFrom` is configured (for example, only Rspamd pods), the test pod must carry the corresponding label or it will be blocked by the NetworkPolicy:
+To check DNS resolution and blocklist lookups manually, run these commands from a pod in the namespace that has `dig` installed. If you set a custom `allowedIngressFrom`, such as only Rspamd pods, that pod must match one of its entries, or the NetworkPolicy blocks it:
 
 ```bash
 # A normal lookup
