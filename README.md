@@ -57,7 +57,7 @@ One installation of chart 0.7.0, on a server with 4 shared vCPUs and 16 GB of me
 | Errors and loss | | 0.00% (CI 0.00% to 0.01%), 0 lost |
 <!-- capacity:4cpu-16gb:end -->
 
-At these loads the server's CPU was about a third busy. ThunderID's sign-in time was the first limit. [Capacity](docs/reference/capacity.md) gives the method, the findings, the charts and what the numbers don't cover.
+At these loads the server's CPU was about a third busy. [Capacity](docs/reference/capacity.md) gives the method, the findings, the charts and what the numbers don't cover.
 
 ## Who this project is for
 

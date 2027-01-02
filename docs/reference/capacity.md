@@ -36,12 +36,11 @@ A load passes only if every run at it meets all of these.
 
 ## What the campaign found
 
-- **ThunderID is the first limit, not the server's hardware.** At each sustained load, the server's CPU was 24% to 34% busy and used 3.3 to 3.6 GB of its 16 GB of memory. Above 11,200 outbound messages an hour, every failed load failed because the mail apps' sign-in p95 went over 1 s, while outbound delivery stayed under 4 s. At those loads, ThunderID used 0.54 CPU on average, and its 1 CPU limit throttled it 36% of the time.
-- **The chart's default resource limits are too low for these loads.** The campaign raised ThunderID's CPU limit from 0.2 to 1 CPU, and Raven's from 0.5 CPU and 512 MiB to 3 CPUs and 8 GiB, because Raven ran out of memory while the mailboxes were seeded. At the sustained loads, ThunderID used 0.26 to 0.31 CPU, more than its default limit. With the default limits, expect lower numbers.
-- **Sign-in time rises the longer the load lasts.** The sign-in scenario, which only signs in, found no rate it could sustain. At 223 sign-ins a minute, p95 stayed at 0.30 s but more than doubled across the 15-minute window, so the campaign stopped. A mail app keeps its connection open, so 203 mail apps signed in only about 12 times a minute, well below that rate.
+- **The server had spare capacity at every sustained load.** Its CPU was 24% to 34% busy, and it used 3.3 to 3.6 GB of its 16 GB of memory.
+- **Raven needs more memory than the chart's default.** With its default limit of 512 MiB, Raven ran out of memory while the mailboxes were seeded, so the campaign raised Raven's limits to 3 CPUs and 8 GiB. [Test environment](#test-environment) lists every limit the campaign changed. With the default limits, expect lower numbers.
 - **No mail was lost at any sustained load.** Above them, 8 messages were lost in 4 loads. Postfix bounces traced 5 of them to Raven v0.9.1, which sometimes refuses a delivery for good when two deliveries to one mailbox race or its database is locked ([OpenGovMail/raven#356](https://github.com/OpenGovMail/raven/issues/356), [#357](https://github.com/OpenGovMail/raven/issues/357)). The other 3 weren't traced.
 - **No request failed at any sustained load.** The runs there made 263,004 requests with no errors and no rate-limit refusals.
-- **Above capacity, times drift instead of failing at once.** The loads just above each capacity failed because p95 kept rising through the run, by up to 337% for IMAP FETCH at 225 mail apps, not because an objective failed from the start.
+- **Above capacity, times drift instead of failing at once.** For mail flow and mail apps over IMAP, the loads just above capacity failed because p95 kept rising through the run, by up to 337% for IMAP FETCH at 225 mail apps, not because an objective failed from the start.
 
 ## Test environment
 
@@ -85,7 +84,7 @@ The server had 1,000 test users, with 195,944 messages seeded in their inboxes, 
 | Mail flow | Messages per hour | 50% inbound on port 25, 35% submitted to other test users, 15% submitted to an external domain, with 50 mail apps watching for delivery |
 | Mail apps over IMAP | Concurrent mail apps | Mail apps that sign in and fetch headers and messages, about one action a minute each, with 600 messages an hour submitted |
 | Outbound relay | Messages per hour | Messages submitted to an external domain, which a test server on the load generator accepts, with 50 mail apps |
-| Sign-in | Sign-ins per minute | IMAP sign-ins only, to show ThunderID's limit |
+| Sign-in | Sign-ins per minute | IMAP sign-ins only |
 
 ## Method
 
@@ -193,11 +192,11 @@ In each chart, the first line is the measured p95 and the second, flat line is t
 
 Means across the 10 runs at each sustained load.
 
-| Workload | Server CPU busy | CPU steal | Server memory used | Raven CPU, peak memory | ThunderID CPU, time throttled | Load generator CPU |
-|---|---|---|---|---|---|---|
-| Mail flow, 16,600 messages per hour | 34% | 13% | 3.6 GB | 0.19 CPU, 0.68 GB | 0.26 CPU, 11% | 9% |
-| Mail apps over IMAP, 203 | 30% | 13% | 3.5 GB | 0.25 CPU, 0.38 GB | 0.04 CPU, 1% | 3% |
-| Outbound relay, 11,200 messages per hour | 24% | 6% | 3.3 GB | 0.08 CPU, 0.14 GB | 0.31 CPU, 15% | 9% |
+| Workload | Server CPU busy | CPU steal | Server memory used | Raven CPU, peak memory | Load generator CPU |
+|---|---|---|---|---|---|
+| Mail flow, 16,600 messages per hour | 34% | 13% | 3.6 GB | 0.19 CPU, 0.68 GB | 9% |
+| Mail apps over IMAP, 203 | 30% | 13% | 3.5 GB | 0.25 CPU, 0.38 GB | 3% |
+| Outbound relay, 11,200 messages per hour | 24% | 6% | 3.3 GB | 0.08 CPU, 0.14 GB | 9% |
 
 CPU steal is the share of time the VPS's host held back the server's vCPUs. It reached 22% in single runs. On dedicated CPUs, the numbers may be higher.
 
