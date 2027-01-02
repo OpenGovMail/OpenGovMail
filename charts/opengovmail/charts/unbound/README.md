@@ -19,11 +19,30 @@ valkey:
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| `replicaCount` | int | `1` | Number of Unbound pods |
 | `image.repository` | string | `klutchell/unbound` | Image repository. A distroless image that runs as the `unbound` user. |
 | `image.tag` | string | `1.26.2` | Image tag |
-| `configuration` | string | Recursive `unbound.conf` (see `values.yaml`) | Required. Mounted over the image's `unbound.conf`. The default resolves recursively, validates DNSSEC, runs without chroot or a user switch, and sizes its caches for a 256Mi limit. |
-| `resources.limits.memory` | string | `256Mi` | Memory limit. Lower it only together with the cache sizes in `configuration`. |
+| `image.pullPolicy` | string | `IfNotPresent` | Image pull policy |
+| `imagePullSecrets` | list | `[]` | Secrets for pulling the image from a private registry |
+| `nameOverride` | string | `""` | Replaces `unbound` in the names of the chart's resources |
+| `fullnameOverride` | string | `""` | Replaces `<release-name>-unbound` in the names of the chart's resources |
+| `serviceAccount.create` | bool | `true` | Create a ServiceAccount for the pod |
+| `serviceAccount.annotations` | object | `{}` | Annotations added to the ServiceAccount |
+| `serviceAccount.name` | string | `""` | Name of the ServiceAccount to use. Empty uses the fullname template when `serviceAccount.create` is `true`, or `default` otherwise. |
+| `podAnnotations` | object | `{}` | Annotations added to the pod |
+| `podSecurityContext` | object | Runs as user 101, group 102, `RuntimeDefault` seccomp profile, `net.ipv4.ip_unprivileged_port_start=53` sysctl | Pod security context. See [Security](#security). |
+| `securityContext` | object | Drops all capabilities, disables privilege escalation, writable root filesystem | Container security context. The root filesystem stays writable so Unbound can update `/var/unbound/root.key`. See [Security](#security). |
 | `service.port` | int | `53` | Service port |
+| `resources.limits.memory` | string | `256Mi` | Memory limit. Lower it only together with the cache sizes in `configuration`. |
+| `nodeSelector` | object | `{}` | Node selector for the pod |
+| `tolerations` | list | `[]` | Tolerations for the pod |
+| `affinity` | object | `{}` | Affinity rules for the pod |
+| `persistence` | object | Disabled (`enabled: false`, `512Mi`, `/var/lib/unbound`) | Persistent volume settings. Unbound keeps its cache in memory; see [Persistence](#persistence). |
+| `configuration` | string | Recursive `unbound.conf` (see `values.yaml`) | Required. Mounted over the image's `unbound.conf`. The default resolves recursively, validates DNSSEC, runs without chroot or a user switch, and sizes its caches for a 256Mi limit. |
+| `livenessProbe` | object | TCP check of port 53 | Liveness probe (initial delay 60s, period 30s, timeout 5s, failure threshold 3) |
+| `readinessProbe` | object | TCP check of port 53 | Readiness probe (initial delay 30s, period 10s, timeout 5s, failure threshold 3) |
+| `networkPolicy.enabled` | bool | `false` | Create a NetworkPolicy to restrict ingress to port 53. See [Network policy](#network-policy). |
+| `networkPolicy.allowedIngressFrom` | list | `[]` | Pod or namespace selectors allowed to query Unbound. Empty allows every pod in the same namespace. |
 
 ## Security
 
