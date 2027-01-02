@@ -17,7 +17,7 @@
 
 {{/* Stable, release-independent Service name (matches raven/rspamd/opendkim), so
 in-cluster references resolve regardless of the release name. Deliberately NOT
-postfix.fullname — the Deployment and ConfigMap keep the release-prefixed name. */}}
+postfix.fullname; the Deployment and ConfigMap keep the release-prefixed name. */}}
 {{- define "postfix.serviceName" -}}
 {{- (((.Values.global).serviceNames).postfix) | default "postfix" -}}
 {{- end -}}

@@ -11,8 +11,8 @@ Rendered through `tpl` rather than copied verbatim, so the bootstrap data can us
 umbrella's values (raven's client id). Secrets are never rendered into it: raven's
 client secret reaches the setup job through thunderid.setup.secretEnv instead.
 
-The name is read from thunder.bootstrap.configMap.name — the same value the subchart
-uses to mount it — so the two cannot disagree. Do NOT hardcode a name here: values
+The name is read from thunder.bootstrap.configMap.name, the same value the subchart
+uses to mount it, so the two cannot disagree. Do NOT hardcode a name here: values
 files can't be templated, so a literal on this side has to be kept in sync by hand
 and silently breaks under a different release name.
 
@@ -20,7 +20,7 @@ pre-upgrade is included so edits to the scripts actually reach the cluster: helm
 never re-runs a pre-install-only hook on upgrade, which would freeze this ConfigMap
 at whatever the first install rendered. before-hook-creation makes reinstall (and
 the pre-upgrade refresh) idempotent instead of failing "already exists". Nothing
-reads the ConfigMap during an upgrade — the setup-job is pre-install only — so the
+reads the ConfigMap during an upgrade (the setup-job is pre-install only), so the
 delete/recreate window is safe.
 */}}
 apiVersion: v1

@@ -41,7 +41,7 @@ securityContext:
 mode: combined
 
 service:
-  # ClusterIP only — internal storage, never publicly exposed.
+  # ClusterIP only: internal storage, never publicly exposed.
   type: ClusterIP
   # S3 gateway port Raven writes to.
   s3Port: 8333

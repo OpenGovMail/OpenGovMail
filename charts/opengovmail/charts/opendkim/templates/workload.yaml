@@ -77,7 +77,7 @@ spec:
           volumeMounts:
             - name: opengovmail-secret
               # NOTE: filename must stay "opengovmail.yaml" until the opendkim image is
-              # rebuilt — the current ghcr.io/opengovmail/opengovmail-dkim image's entrypoint
+              # rebuilt: the current ghcr.io/opengovmail/opengovmail-dkim image's entrypoint
               # script has this exact path hardcoded.
               mountPath: /etc/opendkim/opengovmail.yaml
               subPath: opengovmail.yaml

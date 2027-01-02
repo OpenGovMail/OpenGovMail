@@ -74,8 +74,8 @@ kind: ClusterIssuer
 {{/*
 Raven's ThunderID credentials, resolved identically wherever they are needed.
 
-Both are needed in two templates at once — the Secret raven reads, and either the
-bootstrap data that defines raven's application or the subchart's own config — and
+Both are needed in two templates at once: the Secret raven reads, and either the
+bootstrap data that defines raven's application or the subchart's own config, and
 separate templates cannot share a generated value. So each resolves the same way:
 an explicit value wins, otherwise whatever is already in the cluster is reused,
 otherwise the render fails with instructions rather than inventing a value that

@@ -3,7 +3,7 @@
 LoadBalancer Service exposing Thunder on the node's :8090.
 
 The vendored asgardeo Thunder chart's own Service is hardcoded ClusterIP, but Thunder's
-OAuth issuer/JWKS is published at https://<domain>:8090 — reachable by BOTH raven
+OAuth issuer/JWKS is published at https://<domain>:8090, reachable by BOTH raven
 (in-cluster JWKS fetch) and the external mail client (OAuth token endpoint). On k3s,
 klipper/servicelb binds this port on the node (firewall already opens 8090).
 

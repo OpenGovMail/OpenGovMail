@@ -110,7 +110,7 @@ matching thunder.host / thunder.publicHost is empty.
 {{/*
 cert-manager TLS Secret for IMAPS. Mirrors the umbrella's opengovmail.tlsSecretName
 (charts/opengovmail/templates/_helpers.tpl) rather than calling it, so this subchart
-still renders standalone — the same reason raven.domain/raven.mailHostname are
+still renders standalone, the same reason raven.domain/raven.mailHostname are
 duplicated above.
 
 The dots->dashes naming rule exists in three places and they MUST agree:
