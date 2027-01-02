@@ -35,6 +35,7 @@ OpenGovMail is installed with its Helm chart on Kubernetes. Start with the [quic
 
 - [Helm values](reference/helm-values.md)
 - [Hostnames and ports](reference/hostnames-and-ports.md)
+- [Capacity](reference/capacity.md)
 - [Technology stack](reference/technology-stack.md)
 - [Glossary](glossary.md)
 - [Release notes](../CHANGELOG.md)

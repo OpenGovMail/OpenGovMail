@@ -12,6 +12,7 @@
 <p align="center">
   <a href="#project-description">Description</a> •
   <a href="#why-opengovmail">Why OpenGovMail?</a> •
+  <a href="#performance">Performance</a> •
   <a href="#who-this-project-is-for">Who it's for</a> •
   <a href="#project-dependencies">Dependencies</a> •
   <a href="#instructions-for-using-opengovmail">Using OpenGovMail</a> •
@@ -42,6 +43,21 @@ OpenGovMail uses the standard email architecture, so it works with existing mail
 - It runs as standard containers from one Helm chart, built on Postfix, Rspamd, SeaweedFS and ThunderID plus Raven, the mail server from the Lanka Software Foundation.
 
 The [complete feature list](docs/FEATURE_LIST.md) shows which features are done and which are planned.
+
+## Performance
+
+One installation of chart 0.7.0, on a server with 4 shared vCPUs and 16 GB of memory, sustained these loads, measured in December 2026. Each is the highest load that met every service level objective in 10 runs, measured one workload at a time, with Rspamd off. The p95 times are means with their 95% confidence intervals.
+
+<!-- capacity:4cpu-16gb:start -->
+| Workload | Sustained load | p95 at that load (95% CI) |
+|---|---|---|
+| Mail flow | 16,600 messages per hour | Sending 0.54 ± 0.11 s, Inbound delivery 1.26 ± 0.29 s (high variance) |
+| Mail apps over IMAP | 203 concurrent users | Sign-in 0.21 ± 0.04 s, FETCH 0.56 ± 0.02 s (high variance) |
+| Outbound relay | 11,200 messages per hour | Outbound delivery 0.48 ± 0.09 s (high variance) |
+| Errors and loss | | 0.00% (CI 0.00% to 0.01%), 0 lost |
+<!-- capacity:4cpu-16gb:end -->
+
+At these loads the server's CPU was about a third busy. ThunderID's sign-in time was the first limit. [Capacity](docs/reference/capacity.md) gives the method, the findings, the charts and what the numbers don't cover.
 
 ## Who this project is for
 

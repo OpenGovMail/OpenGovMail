@@ -2,9 +2,13 @@
 
 | Term | Abbreviation | Definition |
 |---|---|---|
+| 95th percentile | p95 | The time that 95% of requests finish within. The capacity numbers judge each operation by its p95. |
 | CalDAV and CardDAV | | Protocols calendar and contact apps use to sync with a server. Nextcloud serves both. |
+| Capacity | | The highest steady load that meets every service level objective in every repeated run. |
 | cert-manager | | A Kubernetes add-on that gets and renews TLS certificates, here from Let's Encrypt. |
 | ClusterIssuer | | A cert-manager resource that says where certificates come from. OpenGovMail uses `le-staging` and `le-prod`. |
+| Confidence interval | CI | A range that holds the true value with a stated probability, here 95%. Written as a mean ± half the range. |
+| CPU steal | | The share of time a virtual machine's host holds back its CPUs for other machines. |
 | DomainKeys Identified Mail | DKIM | A signature added to outgoing mail, checked against a public key in DNS, that proves the mail came from your server. OpenDKIM signs it. |
 | Domain-based Message Authentication, Reporting and Conformance | DMARC | A DNS record that tells other servers what to do with mail that fails SPF or DKIM. |
 | Helm | | The package manager for Kubernetes. OpenGovMail is installed as one Helm chart. |
@@ -22,6 +26,7 @@
 | Recovery point objective | RPO | The most recent data you can afford to lose, as a time. With daily backups it's up to 24 hours. |
 | Recovery time objective | RTO | How long a restore can take before the outage costs too much. You set it for your deployment. |
 | restic | | The backup program OpenGovMail's backup Jobs use. It encrypts each snapshot and sends it to S3-compatible storage. |
+| Service level objective | SLO | A target a measure must meet, such as a p95 under 2 s for sending. |
 | Simple Authentication and Security Layer | SASL | How Postfix checks a mail app's password before it accepts mail to send. Raven answers the check. |
 | Simple Mail Transfer Protocol | SMTP | The protocol for sending mail between servers (port 25) and from mail apps (port 587). |
 | Sender Policy Framework | SPF | A DNS record listing the IP addresses allowed to send mail for your domain. |
