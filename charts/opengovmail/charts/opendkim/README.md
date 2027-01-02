@@ -30,15 +30,42 @@ domains:
 - Configure `persistence.storageClass` to your cluster class.
 - Use `persistence.existingClaim` if you manage PVC externally.
 
-## Node placement
-
-These values choose the node that the OpenDKIM pod runs on. They're empty by default, so Kubernetes chooses.
+## Values
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| `replicaCount` | int | `1` | Number of OpenDKIM pods. Keep it at 1 when `persistence.accessModes` is `ReadWriteOnce`. |
+| `image.repository` | string | `ghcr.io/opengovmail/opengovmail-dkim` | Image repository |
+| `image.tag` | string | The OpenGovMail release version | Image tag. Each release sets it to the chart's `version`. It's required: the chart's `appVersion` isn't used. |
+| `image.pullPolicy` | string | `IfNotPresent` | Image pull policy |
+| `nameOverride` | string | `""` | Replaces `opendkim` in the names of the chart's resources |
+| `fullnameOverride` | string | `""` | Replaces `<release-name>-opendkim` in the names of the chart's resources |
+| `serviceAccount.create` | bool | `true` | Create a ServiceAccount for the pod |
+| `serviceAccount.annotations` | object | `{}` | Annotations added to the ServiceAccount |
+| `serviceAccount.name` | string | `""` | Name of the ServiceAccount to use. Empty uses the fullname template when `serviceAccount.create` is `true`, or `default` otherwise. |
+| `podAnnotations` | object | `{}` | Annotations added to the pod |
+| `podLabels` | object | `{}` | Labels added to the pod |
+| `podSecurityContext` | object | `fsGroup: 102` | Pod security context. Makes the DKIM keys group-readable by the `opendkim` group. |
+| `securityContext` | object | Drops all capabilities, disables privilege escalation, read-only root filesystem | Container security context. OpenDKIM writes keys to `/etc/dkimkeys` and runtime files to `emptyDir` volumes at `/var/run/opendkim` and `/tmp`. |
+| `service.enabled` | bool | `true` | Create a Service for OpenDKIM |
+| `service.type` | string | `ClusterIP` | Service type |
+| `service.port` | int | `8891` | Milter port exposed by the Service |
+| `resources` | object | `{}` | CPU and memory requests and limits for the container |
 | `nodeSelector` | object | `{}` | Node selector for the pod |
 | `tolerations` | list | `[]` | Tolerations for the pod |
 | `affinity` | object | `{}` | Affinity rules for the pod |
+| `persistence.enabled` | bool | `true` | Enable persistent volume for DKIM keys |
+| `persistence.existingClaim` | string | `""` | Use an existing PersistentVolumeClaim instead of creating one |
+| `persistence.storageClass` | string | `""` | Storage class of the keys volume. Empty uses the cluster's default. |
+| `persistence.accessModes` | list | `["ReadWriteOnce"]` | Access modes for the keys volume |
+| `persistence.size` | string | `1Gi` | Size of the keys volume |
+| `trustedHosts.defaults` | list | `127.0.0.1`, `localhost`, RFC 1918 ranges | Default hosts and CIDRs allowed to sign mail |
+| `trustedHosts.additional` | list | `[]` | Extra hosts or CIDRs added to `TrustedHosts` |
+| `domains` | list | `[]` | Domains to sign for. Empty derives one entry from `global.domain`. |
+| `opendkimConf` | string | Default `opendkim.conf` (see `values.yaml`) | Configuration mounted as `opendkim.conf` |
+| `networkPolicy.enabled` | bool | `false` | Create a NetworkPolicy to restrict ingress to the milter port |
+| `networkPolicy.allowedIngressFrom` | list | `[]` | Pod or namespace selectors allowed to connect to OpenDKIM |
+| `probes` | object | TCP readiness (10s delay) and liveness (30s delay) probes | Readiness and liveness probe timing settings |
 
 If backups are on, keep OpenDKIM on the same node as Raven. The backup job mounts the volumes of both.
 
