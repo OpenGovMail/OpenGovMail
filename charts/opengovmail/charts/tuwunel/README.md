@@ -93,40 +93,64 @@ There's no TURN server. Clients whose network blocks both UDP and port 7881, suc
 
 ## Configuration
 
-| Key | Default | Description |
-|-----|---------|-------------|
-| `serverName` | `global.domain` | Matrix server name. **Cannot change after the first start without wiping the database.** |
-| `host` | `matrix.<serverName>` | Hostname Tuwunel is served on |
-| `image.repository` | `ghcr.io/matrix-construct/tuwunel` | Image repository |
-| `image.tag` | chart `appVersion` (`v2.1.1`) | Image tag |
-| `federation.enabled` | `false` | Federate with other Matrix servers. Off until the federation policy is decided. |
-| `maxRequestSize` | `24 MiB` | Largest upload |
-| `oidc.enabled` | `true` | Sign in through ThunderID; turns password login off |
-| `oidc.clientId` | `TUWUNEL` | Client id registered in ThunderID |
-| `oidc.existingSecret` | `tuwunel-idp` | Secret with the client secret under `clientSecret` |
-| `oidc.issuerUrl` | `global.thunder.url`, else `https://<domain>:8090` | ThunderID issuer. Must never change. |
-| `oidc.useridClaims` | `["username", "email"]` | Claims the localpart is taken from |
-| `persistence.size` | `10Gi` | Database and media volume |
-| `backup.enabled` | `true` | Online backups to a second volume |
-| `backup.keep` | `3` | Backups kept |
-| `backup.persistence.size` | `5Gi` | Backup volume |
-| `backup.trigger.enabled` | `true` | A sidecar that starts a backup when another pod creates `.backup-requested` in the backups volume. The umbrella chart's scheduled backup uses it. |
-| `backup.trigger.image.repository`, `backup.trigger.image.tag` | `busybox`, `1.37.0` | Image of the sidecar |
-| `ingress.enabled` | `true` | Ingress for `host` |
-| `ingress.className` | `""` | IngressClass; empty uses the cluster default |
-| `wellKnown.enabled` | `true` | Ingress for `<serverName>/.well-known/matrix` |
-| `matrixRtc.enabled` | `false` | Deploy LiveKit and lk-jwt-service for calls (see [Calls](#calls)) |
-| `matrixRtc.host` | `matrix-rtc.<serverName>` | Hostname for token requests and LiveKit signalling |
-| `matrixRtc.existingSecret` | `""` | Secret with `apiKey` and `apiSecret`; empty generates `<release>-tuwunel-rtc` |
-| `matrixRtc.livekit.tcpPort` | `7881` | ICE over TCP, bound on the node |
-| `matrixRtc.livekit.udpPort` | `7882` | UDP media, bound on the node |
-| `matrixRtc.livekit.nodeIP` | node IP | Address advertised to clients for media |
-| `matrixRtc.livekit.useExternalIP` | `false` | Discover the public address over STUN instead |
-| `matrixRtc.livekit.image.tag` | `v1.13.11` | LiveKit image tag |
-| `matrixRtc.jwt.image.tag` | `0.10.0` | lk-jwt-service image tag |
-| `extraEnv` | `[]` | Extra `TUWUNEL_*` variables, which override the config file |
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `serverName` | string | `global.domain` | Matrix server name. **Cannot change after the first start without wiping the database.** |
+| `host` | string | `matrix.<serverName>` | Hostname Tuwunel is served on |
+| `image.repository` | string | `ghcr.io/matrix-construct/tuwunel` | Image repository |
+| `image.tag` | string | chart `appVersion` (`v2.1.1`) | Image tag |
+| `imagePullSecrets` | list | `[]` | Secrets for pulling the image from a private registry |
+| `nameOverride` | string | `""` | Replaces `tuwunel` in the names of the chart's resources |
+| `fullnameOverride` | string | `""` | Replaces `<release-name>-tuwunel` in the names of the chart's resources |
+| `federation.enabled` | bool | `false` | Federate with other Matrix servers. Off until the federation policy is decided. |
+| `maxRequestSize` | string | `24 MiB` | Largest upload |
+| `oidc.enabled` | bool | `true` | Sign in through ThunderID; turns password login off |
+| `oidc.clientId` | string | `TUWUNEL` | Client id registered in ThunderID |
+| `oidc.existingSecret` | string | `tuwunel-idp` | Secret with the client secret under `clientSecret` |
+| `oidc.issuerUrl` | string | `global.thunder.url`, else `https://<domain>:8090` | ThunderID issuer. Must never change. |
+| `oidc.useridClaims` | list | `["username", "email"]` | Claims the localpart is taken from |
+| `persistence.size` | string | `10Gi` | Database and media volume |
+| `backup.enabled` | bool | `true` | Online backups to a second volume |
+| `backup.keep` | int | `3` | Backups kept |
+| `backup.persistence.size` | string | `5Gi` | Backup volume |
+| `backup.trigger.enabled` | bool | `true` | A sidecar that starts a backup when another pod creates `.backup-requested` in the backups volume. The umbrella chart's scheduled backup uses it. |
+| `backup.trigger.image.repository`, `backup.trigger.image.tag` | string | `busybox`, `1.37.0` | Image of the sidecar |
+| `service.type` | string | `ClusterIP` | Service type |
+| `service.port` | int | `8008` | Service port |
+| `ingress.enabled` | bool | `true` | Ingress for `host` |
+| `ingress.className` | string | `""` | IngressClass; empty uses the cluster default |
+| `wellKnown.enabled` | bool | `true` | Ingress for `<serverName>/.well-known/matrix` |
+| `matrixRtc.enabled` | bool | `false` | Deploy LiveKit and lk-jwt-service for calls (see [Calls](#calls)) |
+| `matrixRtc.host` | string | `matrix-rtc.<serverName>` | Hostname for token requests and LiveKit signalling |
+| `matrixRtc.existingSecret` | string | `""` | Secret with `apiKey` and `apiSecret`; empty generates `<release>-tuwunel-rtc` |
+| `matrixRtc.livekit.tcpPort` | int | `7881` | ICE over TCP, bound on the node |
+| `matrixRtc.livekit.udpPort` | int | `7882` | UDP media, bound on the node |
+| `matrixRtc.livekit.nodeIP` | string | node IP | Address advertised to clients for media |
+| `matrixRtc.livekit.useExternalIP` | bool | `false` | Discover the public address over STUN instead |
+| `matrixRtc.livekit.image.tag` | string | `v1.13.11` | LiveKit image tag |
+| `matrixRtc.jwt.image.tag` | string | `0.10.0` | lk-jwt-service image tag |
+| `extraEnv` | list | `[]` | Extra `TUWUNEL_*` variables, which override the config file |
+| `podAnnotations` | object | `{}` | Annotations added to the pod |
+| `podSecurityContext` | object | Runs as user 1000, group 1000, `RuntimeDefault` seccomp profile | Pod security context. The image sets no user and has no shell. |
+| `securityContext` | object | Drops all capabilities, disables privilege escalation, read-only root filesystem | Container security context |
+| `resources` | object | 100m CPU and 256Mi memory requested, 1 CPU and 1Gi memory limit | Container resources |
+| `startupProbe` | object | HTTP GET `/_matrix/client/versions` on `http` | Startup probe (period 10s, failure threshold 180). Allows up to 30 minutes for database migrations on upgrade. |
+| `livenessProbe` | object | HTTP GET `/_matrix/client/versions` on `http` | Liveness probe (period 30s, timeout 5s, failure threshold 3) |
+| `readinessProbe` | object | HTTP GET `/_matrix/client/versions` on `http` | Readiness probe (period 10s, timeout 5s, failure threshold 3) |
+| `terminationGracePeriodSeconds` | int | `120` | Seconds to wait for RocksDB to flush on shutdown |
+| `nodeSelector` | object | `{}` | Node selector for the pod |
+| `tolerations` | list | `[]` | Tolerations for the pod |
+| `affinity` | object | `{}` | Affinity rules for the pod |
 
 Ingress TLS certificates come from cert-manager through `global.tls.issuer`. Traefik passes the `X-Matrix` federation header unchanged and has no request body limit by default. Behind nginx, set `proxy-body-size` to at least `maxRequestSize`.
+
+### Values the OpenGovMail chart sets
+
+The OpenGovMail chart's `values.yaml` changes this default:
+
+| Key | Value | Why |
+|-----|-------|-----|
+| `tuwunel.wellKnown.certificateFromParent` | `true` | The umbrella chart's `certificate.yaml` already issues `mail.<domain>` and `<domain>`, so cert-manager isn't asked for the Secret again. |
 
 ## Testing
 
