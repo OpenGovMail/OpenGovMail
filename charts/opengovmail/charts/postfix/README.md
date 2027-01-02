@@ -40,7 +40,7 @@ The subchart creates two Services:
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `image.repository` | string | `ghcr.io/opengovmail/opengovmail-smtp` | Image repository |
-| `image.tag` | string | `0.7.0` | Image tag. It's required: the chart's `appVersion` isn't used. |
+| `image.tag` | string | The OpenGovMail release version | Image tag. Each release sets it to the chart's `version`. It's required: the chart's `appVersion` isn't used. |
 | `image.pullPolicy` | string | `IfNotPresent` | Image pull policy |
 | `nameOverride` | string | `""` | Replaces `postfix` in the names of the Deployment and ConfigMap |
 | `fullnameOverride` | string | `""` | Replaces `<release-name>-postfix` in the names of the Deployment and ConfigMap. The Service names don't change. |
