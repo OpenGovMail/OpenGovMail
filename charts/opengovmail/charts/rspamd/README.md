@@ -32,7 +32,15 @@ Key values:
 | `replicaCount` | int | `1` | Number of replicas |
 | `image.repository` | string | `rspamd/rspamd` | Image repository |
 | `image.tag` | string | `4.1.1` | Image tag |
+| `imagePullSecrets` | list | `[]` | Secrets for pulling the image from a private registry |
+| `nameOverride` | string | `""` | Replaces `rspamd` in the names of the chart's resources |
+| `fullnameOverride` | string | `""` | Replaces `<release-name>-rspamd` in the names of the chart's resources |
+| `serviceAccount.create` | bool | `true` | Create a ServiceAccount for the pod |
+| `serviceAccount.annotations` | object | `{}` | Annotations added to the ServiceAccount |
+| `serviceAccount.name` | string | `""` | Name of the ServiceAccount to use. Empty uses the fullname template when `serviceAccount.create` is `true`, or `default` otherwise. |
+| `podAnnotations` | object | `{}` | Annotations added to the pod |
 | `podSecurityContext` | object | Runs as user 998, with the `RuntimeDefault` seccomp profile | Pod security context, for the Rspamd container and the two dependency checks |
+| `securityContext` | object | Drops all capabilities, disables privilege escalation, writable root filesystem | Container security context |
 | `persistence.enabled` | bool | `true` | Enable persistent volume for state |
 | `persistence.size` | string | `1Gi` | Persistent volume size |
 | `dependencies.valkey.host` | string | `opengovmail-valkey` | Valkey service hostname |
@@ -51,7 +59,16 @@ Key values:
 | `service.milter.port` | int | `11332` | SMTP milter port |
 | `service.webui.port` | int | `11334` | Web UI port |
 | `service.webui.enabled` | bool | `true` | Enable web UI service |
+| `resources` | object | 100m CPU and 256Mi memory requested, 500m CPU and 1Gi memory limit | Container resources |
+| `nodeSelector` | object | `{}` | Node selector for the pod |
+| `tolerations` | list | `[]` | Tolerations for the pod |
+| `affinity` | object | `{}` | Affinity rules for the pod |
 | `webui.password` | string | `` | Web UI password, ideally a `rspamadm pw` hash. Empty = no password, and the UI answers 401 to every request from outside the pod |
+| `livenessProbe` | object | TCP check of port 11334 | Liveness probe (initial delay 30s, period 30s, timeout 5s, failure threshold 3) |
+| `readinessProbe` | object | TCP check of port 11332 | Readiness probe (initial delay 10s, period 10s, timeout 5s, failure threshold 3) |
+| `networkPolicy.enabled` | bool | `true` | Create a NetworkPolicy. Allows ingress to the milter port from `networkPolicy.milterClients` and the chart's `helm test` pod, and to the web UI port from any namespace. Allows egress to Valkey, Unbound, cluster DNS, and (when `modules.antivirus.enabled` is `true`) ClamAV. |
+| `networkPolicy.milterClients` | list | `[{ app.kubernetes.io/name: postfix }]` | Pod label selectors allowed to connect to the milter port. Must match the MTA's pod labels, or every message skips scanning silently. |
+| `networkPolicy.allowInternetEgress` | bool | `true` | Allow outbound HTTP(S) (TCP 80, 443) for rule-map updates and UDP 11335 for the public fuzzy-hash spam database |
 
 ## Override Dependency Hosts
 
