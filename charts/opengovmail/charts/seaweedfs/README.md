@@ -20,6 +20,54 @@ exposed publicly.
   `email-attachments` bucket. Idempotent; SeaweedFS also auto-creates on first
   PUT since the identity has `Admin`.
 
+## Values
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `replicaCount` | int | `1` | Number of SeaweedFS pods. Keep it at 1: it uses a `ReadWriteOnce` data volume in single-node mode. |
+| `image.repository` | string | `chrislusf/seaweedfs` | Image repository |
+| `image.tag` | string | chart `appVersion` | Image tag. Empty uses the chart's `appVersion`. |
+| `image.pullPolicy` | string | `IfNotPresent` | Image pull policy |
+| `imagePullSecrets` | list | `[]` | Secrets for pulling the image from a private registry |
+| `nameOverride` | string | `""` | Replaces `seaweedfs` in the names of the chart's resources |
+| `fullnameOverride` | string | `""` | Replaces `<release-name>-seaweedfs` in the names of the chart's resources |
+| `podAnnotations` | object | `{}` | Annotations added to the pod |
+| `podSecurityContext` | object | `fsGroup: 1000`, `RuntimeDefault` seccomp profile | Pod security context. Runs as root by default; see [Run as a non-root user](#run-as-a-non-root-user). |
+| `securityContext` | object | Drops all capabilities, disables privilege escalation, read-only root filesystem | Container security context. SeaweedFS writes to its data volume and an `emptyDir` at `/tmp`. |
+| `mode` | string | `combined` | Deployment mode. Only `combined` is implemented; see [Deployment mode](#deployment-mode---combined-vs-4-role-split). |
+| `service.type` | string | `ClusterIP` | Service type. Keep it `ClusterIP`: SeaweedFS is internal only. |
+| `service.s3Port` | int | `8333` | S3 gateway port that Raven uses |
+| `service.masterPort` | int | `9333` | Master HTTP port used by the bucket-init Job and `helm test` |
+| `service.masterGrpcPort` | int | `19333` | Master gRPC port (`masterPort + 10000`) used by `weed shell` |
+| `service.annotations` | object | `{}` | Annotations added to the Service |
+| `s3.accessKey` | string | `raven` | S3 access key. Pinned to `secretKey`; see [Credentials](#credentials). |
+| `s3.secretKey` | string | `""` | S3 secret key. Empty derives a key from the release name; see [Credentials](#credentials). |
+| `s3.bucket` | string | `email-attachments` | S3 bucket name for Raven attachments |
+| `s3.region` | string | `us-east-1` | S3 region |
+| `s3.identityName` | string | `raven` | Identity name in `s3-config.json` |
+| `s3.additionalIdentities` | list | `[]` | Extra S3 identities with their own bucket and credentials |
+| `persistence.storageClass` | string | `""` | Storage class of the data volume. Empty uses the cluster's default; see [Storage class](#storage-class). |
+| `persistence.accessMode` | string | `ReadWriteOnce` | Access mode of the data volume |
+| `persistence.size` | string | `10Gi` | Size of the data volume |
+| `persistence.mountPath` | string | `/data` | Where the data volume is mounted |
+| `resources` | object | 100m CPU and 256Mi memory requested, 1 CPU and 1Gi memory limit | Container resources |
+| `livenessProbe` | object | TCP check of port `s3` | Liveness probe (initial delay 20s, period 30s, timeout 5s, failure threshold 3) |
+| `readinessProbe` | object | TCP check of port `s3` | Readiness probe (initial delay 10s, period 10s, timeout 5s, failure threshold 3) |
+| `bucketInit.enabled` | bool | `true` | Run a post-install/upgrade Job to create the bucket |
+| `nodeSelector` | object | `{}` | Node selector for the pod |
+| `tolerations` | list | `[]` | Tolerations for the pod |
+| `affinity` | object | `{}` | Affinity rules for the pod |
+
+## Values the OpenGovMail chart sets
+
+The OpenGovMail chart's `values.yaml` sets these values:
+
+| Key | Value | Why |
+|-----|-------|-----|
+| `seaweedfs.s3.accessKey` | `raven` | Matches the access key that Raven uses |
+| `seaweedfs.s3.bucket` | `email-attachments` | Matches the bucket that Raven stores attachments in |
+| `seaweedfs.s3.additionalIdentities` | Nextcloud identity | Gives Nextcloud its own bucket and credentials on the same SeaweedFS instance |
+
 ## Credentials
 
 `s3.accessKey` is **pinned** (default `raven`) - it binds to `secretKey` inside
