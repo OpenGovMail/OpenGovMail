@@ -6,7 +6,6 @@
 
 ```bash
 helm install valkey ./valkey \
-  --set persistence.enabled=true \
   --set persistence.size=1Gi
 ```
 
@@ -37,7 +36,6 @@ Values:
 | `nodeSelector` | object | `{}` | Node selector for the pod |
 | `tolerations` | list | `[]` | Tolerations for the pod |
 | `affinity` | object | `{}` | Affinity rules for the pod |
-| `persistence.enabled` | bool | `true` | Enable persistent volume |
 | `persistence.storageClass` | string | `""` | Storage class of the data volume. Empty uses the cluster's default. |
 | `persistence.accessMode` | string | `ReadWriteOnce` | Access mode of the data volume |
 | `persistence.size` | string | `1Gi` | Persistent volume size |
